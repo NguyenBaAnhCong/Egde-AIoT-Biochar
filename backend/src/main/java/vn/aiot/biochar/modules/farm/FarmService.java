@@ -1,0 +1,18 @@
+package vn.aiot.biochar.modules.farm;
+
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import vn.aiot.biochar.dao.FarmDao;
+import vn.aiot.biochar.dto.PageResult;
+
+@Service
+public class FarmService {
+    private final FarmDao dao;
+    public FarmService(FarmDao dao) { this.dao = dao; }
+    public PageResult list(String resource, Map<String, String> query) { return dao.list(resource, query); }
+    public Map<String, Object> get(String resource, String id) { return dao.get(resource, id); }
+    public Map<String, Object> create(String resource, UUID actorId, Map<String, Object> body) { return dao.create(resource, actorId, body); }
+    public Map<String, Object> update(String resource, UUID actorId, String id, Map<String, Object> body) { return dao.update(resource, actorId, id, body); }
+    public void delete(String resource, UUID actorId, String id) { dao.delete(resource, actorId, id); }
+}

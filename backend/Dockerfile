@@ -6,7 +6,8 @@ RUN mvn -B -f backend/pom.xml -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-RUN addgroup -S app && adduser -S app -G app
+RUN apk add --no-cache font-dejavu && addgroup -S app && adduser -S app -G app
+RUN mkdir -p /app/reports && chown app:app /app/reports
 COPY --from=build /workspace/backend/target/aiot-biochar-backend-0.1.0-SNAPSHOT.jar /app/app.jar
 USER app
 EXPOSE 8080

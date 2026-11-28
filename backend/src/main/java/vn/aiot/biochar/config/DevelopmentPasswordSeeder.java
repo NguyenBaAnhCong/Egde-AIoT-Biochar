@@ -6,17 +6,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.env.Environment;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import vn.aiot.biochar.common.db.UserTransactionService;
+import vn.aiot.biochar.dao.DevelopmentPasswordDao;
 
 @Component
 public class DevelopmentPasswordSeeder implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevelopmentPasswordSeeder.class);
 
-    private final JdbcTemplate jdbcTemplate;
+    private final DevelopmentPasswordDao developmentPasswordDao;
     private final PasswordEncoder passwordEncoder;
     private final String defaultPassword;
     private final boolean enabled;
@@ -24,13 +24,13 @@ public class DevelopmentPasswordSeeder implements ApplicationRunner {
     private final UserTransactionService transactions;
 
     public DevelopmentPasswordSeeder(
-            JdbcTemplate jdbcTemplate,
+            DevelopmentPasswordDao developmentPasswordDao,
             PasswordEncoder passwordEncoder,
             UserTransactionService transactions,
             Environment environment,
             @Value("${app.dev-seed.enabled:false}") boolean enabled,
             @Value("${app.dev-seed.default-password:Biochar@2026}") String defaultPassword) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.developmentPasswordDao = developmentPasswordDao;
         this.passwordEncoder = passwordEncoder;
         this.transactions = transactions;
         this.environment = environment;
@@ -44,9 +44,7 @@ public class DevelopmentPasswordSeeder implements ApplicationRunner {
             return;
         }
         int updated = transactions.execute(null, "Đặt mật khẩu demo trong môi trường phát triển", () ->
-                jdbcTemplate.update(
-                        "UPDATE iam.users SET password_hash = ? WHERE password_hash IS NULL",
-                        passwordEncoder.encode(defaultPassword)));
+                developmentPasswordDao.setMissingPasswordHashes(passwordEncoder.encode(defaultPassword)));
         if (updated > 0) {
             log.info("Đã đặt mật khẩu phát triển cho {} tài khoản chưa có mật khẩu", updated);
         }

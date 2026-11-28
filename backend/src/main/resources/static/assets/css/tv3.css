@@ -1,0 +1,13 @@
+.tv3-tabs { margin: 0 0 18px; }
+.tv3-editor summary { color: var(--primary-dark); cursor: pointer; font-weight: 650; }
+.tv3-editor form { padding-top: 18px; }
+.tv3-form-actions { display: flex; gap: 8px; align-items: end; }
+.tv3-outlier { background: var(--bad-soft); color: #7d241b; }
+.tv3-page .table { min-width: 720px; }
+.tv3-page .tv3-editor input[type="checkbox"] { width: 18px; height: 18px; }
+.tv3-import-report .table { min-width: 420px; }
+
+@media (max-width: 700px) {
+  .tv3-form-actions { flex-wrap: wrap; }
+  .tv3-tabs .tab { padding-inline: 10px; }
+}

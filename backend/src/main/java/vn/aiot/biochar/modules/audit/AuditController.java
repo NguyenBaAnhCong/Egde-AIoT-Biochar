@@ -12,6 +12,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.common.exception.AppException;
+import vn.aiot.biochar.dto.AccessLogView;
+import vn.aiot.biochar.dto.AuditLogDetail;
+import vn.aiot.biochar.dto.AuditLogSummary;
+import vn.aiot.biochar.dto.AuditSummary;
 
 @RestController
 @RequestMapping("/api/v1/audit")
@@ -28,7 +32,7 @@ public class AuditController {
     }
 
     @GetMapping("/logs")
-    public ApiResponse<List<AuditService.AuditLogSummary>> logs(
+    public ApiResponse<List<AuditLogSummary>> logs(
             @RequestParam(required = false) String schema,
             @RequestParam(required = false) String table,
             @RequestParam(required = false) String operation,
@@ -60,7 +64,7 @@ public class AuditController {
     }
 
     @GetMapping("/logs/{id}")
-    public ApiResponse<AuditService.AuditLogDetail> log(@PathVariable long id) {
+    public ApiResponse<AuditLogDetail> log(@PathVariable long id) {
         if (id < 1) {
             throw AppException.badRequest("id không hợp lệ");
         }
@@ -68,7 +72,7 @@ public class AuditController {
     }
 
     @GetMapping("/access-logs")
-    public ApiResponse<List<AuditService.AccessLogView>> accessLogs(
+    public ApiResponse<List<AccessLogView>> accessLogs(
             @RequestParam(required = false) String action,
             @RequestParam(name = "user_id", required = false) UUID userId,
             @RequestParam(name = "api_key_id", required = false) UUID apiKeyId,
@@ -97,7 +101,7 @@ public class AuditController {
     }
 
     @GetMapping("/summary")
-    public ApiResponse<AuditService.AuditSummary> summary() {
+    public ApiResponse<AuditSummary> summary() {
         return ApiResponse.of(service.summary());
     }
 

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.common.exception.AppException;
+import vn.aiot.biochar.dto.ReferenceParameterView;
 import vn.aiot.biochar.modules.auth.AppUser;
 
 @RestController
@@ -35,7 +36,7 @@ public class ReferenceParameterController {
 
     @GetMapping
     @PreAuthorize("isAuthenticated()")
-    public ApiResponse<List<ReferenceParameterService.ParameterView>> list(
+    public ApiResponse<List<ReferenceParameterView>> list(
             @RequestParam(required = false) String category) {
         if (category != null && !ReferenceParameterService.CATEGORIES.contains(category)) {
             throw AppException.badRequest("category không hợp lệ");
@@ -45,13 +46,13 @@ public class ReferenceParameterController {
 
     @GetMapping("/{code}")
     @PreAuthorize("isAuthenticated()")
-    public ApiResponse<ReferenceParameterService.ParameterView> get(@PathVariable String code) {
+    public ApiResponse<ReferenceParameterView> get(@PathVariable String code) {
         return ApiResponse.of(service.get(normalizeCode(code)));
     }
 
     @PostMapping
     @PreAuthorize("hasAuthority('iam.admin')")
-    public ResponseEntity<ApiResponse<ReferenceParameterService.ParameterView>> create(
+    public ResponseEntity<ApiResponse<ReferenceParameterView>> create(
             @AuthenticationPrincipal AppUser actor,
             @Valid @RequestBody CreateParameterRequest request) {
         String code = normalizeCode(request.parameterCode());
@@ -66,7 +67,7 @@ public class ReferenceParameterController {
 
     @PatchMapping("/{code}")
     @PreAuthorize("hasAuthority('iam.admin')")
-    public ApiResponse<ReferenceParameterService.ParameterView> update(
+    public ApiResponse<ReferenceParameterView> update(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable String code,
             @RequestBody ReferenceParameterService.ParameterPatch patch) {

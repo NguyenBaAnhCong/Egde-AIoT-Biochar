@@ -1,0 +1,90 @@
+.tv6-page h1,
+.tv6-page h2,
+.tv6-page h3 {
+  font-weight: 550;
+}
+
+.tv6-page h3 {
+  margin: 20px 0 10px;
+}
+
+.tv6-page .page-header,
+.tv6-page .tv6-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.tv6-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tv6-stats .stat-value {
+  font-size: 1.6rem;
+}
+
+.tv6-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.tv6-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.tv6-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.tv6-form input,
+.tv6-form select,
+.tv6-form textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.tv6-wide {
+  grid-column: 1 / -1;
+}
+
+.tv6-uri {
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+
+.tv6-page progress {
+  width: 96px;
+  vertical-align: middle;
+}
+
+.tv6-page .btn-danger {
+  color: #fff;
+  background: #b42318;
+  border-color: #b42318;
+}
+
+.tv6-page .btn-danger:hover {
+  background: #912018;
+}
+
+.tv6-detail-header p {
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  .tv6-page .page-header,
+  .tv6-page .tv6-detail-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

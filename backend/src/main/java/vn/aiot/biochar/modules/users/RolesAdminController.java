@@ -21,6 +21,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
+import vn.aiot.biochar.dto.OrganizationView;
+import vn.aiot.biochar.dto.PermissionView;
+import vn.aiot.biochar.dto.RoleDetail;
+import vn.aiot.biochar.dto.RoleSummary;
 import vn.aiot.biochar.modules.auth.AppUser;
 
 @RestController
@@ -34,19 +38,19 @@ public class RolesAdminController {
 
     @GetMapping("/api/v1/roles")
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<List<RolesAdminService.RoleSummary>> roles() {
+    public ApiResponse<List<RoleSummary>> roles() {
         return ApiResponse.of(service.listRoles());
     }
 
     @GetMapping("/api/v1/roles/{id}")
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<RolesAdminService.RoleDetail> role(@PathVariable UUID id) {
+    public ApiResponse<RoleDetail> role(@PathVariable UUID id) {
         return ApiResponse.of(service.getRole(id));
     }
 
     @PutMapping("/api/v1/roles/{id}/permissions")
     @PreAuthorize("hasAuthority('iam.admin')")
-    public ApiResponse<RolesAdminService.RoleDetail> setPermissions(
+    public ApiResponse<RoleDetail> setPermissions(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody SetPermissionsRequest request) {
@@ -56,19 +60,19 @@ public class RolesAdminController {
 
     @GetMapping("/api/v1/permissions")
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<List<RolesAdminService.PermissionView>> permissions() {
+    public ApiResponse<List<PermissionView>> permissions() {
         return ApiResponse.of(service.listPermissions());
     }
 
     @GetMapping("/api/v1/organizations")
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<List<RolesAdminService.OrganizationView>> organizations() {
+    public ApiResponse<List<OrganizationView>> organizations() {
         return ApiResponse.of(service.listOrganizations());
     }
 
     @PostMapping("/api/v1/organizations")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ResponseEntity<ApiResponse<RolesAdminService.OrganizationView>> createOrganization(
+    public ResponseEntity<ApiResponse<OrganizationView>> createOrganization(
             @AuthenticationPrincipal AppUser actor,
             @Valid @RequestBody CreateOrganizationRequest request) {
         String orgType = request.orgType() == null ? "RESEARCH" : request.orgType();
@@ -81,7 +85,7 @@ public class RolesAdminController {
 
     @PatchMapping("/api/v1/organizations/{id}")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<RolesAdminService.OrganizationView> updateOrganization(
+    public ApiResponse<OrganizationView> updateOrganization(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateOrganizationRequest request) {

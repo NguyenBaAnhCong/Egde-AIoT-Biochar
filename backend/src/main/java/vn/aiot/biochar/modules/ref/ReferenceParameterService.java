@@ -7,60 +7,45 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import vn.aiot.biochar.common.db.UserTransactionService;
 import vn.aiot.biochar.common.exception.AppException;
+import vn.aiot.biochar.dao.ReferenceParameterDao;
+import vn.aiot.biochar.dto.ReferenceParameterView;
 
 @Service
 public class ReferenceParameterService {
 
     public static final List<String> CATEGORIES =
             List.of("SOIL_CHEM", "SOIL_PHYS", "SOIL_BIO", "BIOCHAR", "PLANT", "ENV");
-    private static final String COLUMNS =
-            "parameter_code, name_vi, unit, category, physical_min, physical_max, description";
-
-    private final JdbcTemplate jdbcTemplate;
+    private final ReferenceParameterDao referenceParameterDao;
     private final UserTransactionService transactions;
 
-    public ReferenceParameterService(JdbcTemplate jdbcTemplate, UserTransactionService transactions) {
-        this.jdbcTemplate = jdbcTemplate;
+    public ReferenceParameterService(ReferenceParameterDao referenceParameterDao, UserTransactionService transactions) {
+        this.referenceParameterDao = referenceParameterDao;
         this.transactions = transactions;
     }
 
-    public List<ParameterView> list(String category) {
-        String sql = "SELECT " + COLUMNS + " FROM ref.parameters"
-                + (category == null ? "" : " WHERE category = ?")
-                + " ORDER BY category, parameter_code";
-        return category == null
-                ? jdbcTemplate.query(sql, this::mapParameter)
-                : jdbcTemplate.query(sql, this::mapParameter, category);
+    public List<ReferenceParameterView> list(String category) {
+        return referenceParameterDao.findAll(category);
     }
 
-    public ParameterView get(String code) {
-        List<ParameterView> rows = jdbcTemplate.query(
-                "SELECT " + COLUMNS + " FROM ref.parameters WHERE parameter_code = ?",
-                this::mapParameter, code);
-        if (rows.isEmpty()) {
+    public ReferenceParameterView get(String code) {
+        ReferenceParameterView parameter = referenceParameterDao.findByCode(code);
+        if (parameter == null) {
             throw AppException.notFound("Không tìm thấy chỉ tiêu");
         }
-        return rows.getFirst();
+        return parameter;
     }
 
-    public ParameterView create(
+    public ReferenceParameterView create(
             java.util.UUID actorId, String code, String name, String unit, String category,
             BigDecimal physicalMin, BigDecimal physicalMax, String description) {
         validateRange(physicalMin, physicalMax);
         try {
-            ParameterView created = transactions.execute(actorId, "Thêm chỉ tiêu", () -> {
-                List<ParameterView> rows = jdbcTemplate.query("""
-                        INSERT INTO ref.parameters
-                            (parameter_code, name_vi, unit, category, physical_min, physical_max, description)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
-                        RETURNING parameter_code, name_vi, unit, category, physical_min, physical_max, description
-                        """, this::mapParameter, code, name, unit, category,
-                        physicalMin, physicalMax, description);
-                return rows.getFirst();
+            ReferenceParameterView created = transactions.execute(actorId, "Thêm chỉ tiêu", () -> {
+                return referenceParameterDao.insert(
+                        code, name, unit, category, physicalMin, physicalMax, description);
             });
             return created;
         } catch (DuplicateKeyException exception) {
@@ -70,18 +55,15 @@ public class ReferenceParameterService {
         }
     }
 
-    public ParameterView update(java.util.UUID actorId, String code, ParameterPatch patch) {
+    public ReferenceParameterView update(java.util.UUID actorId, String code, ParameterPatch patch) {
         if (patch.fields().isEmpty()) {
             throw AppException.badRequest("Không có trường nào để cập nhật");
         }
         return transactions.execute(actorId, "Sửa chỉ tiêu", () -> {
-            List<ParameterView> currentRows = jdbcTemplate.query(
-                    "SELECT " + COLUMNS + " FROM ref.parameters WHERE parameter_code = ? FOR UPDATE",
-                    this::mapParameter, code);
-            if (currentRows.isEmpty()) {
+            ReferenceParameterView current = referenceParameterDao.findByCodeForUpdate(code);
+            if (current == null) {
                 throw AppException.notFound("Không tìm thấy chỉ tiêu");
             }
-            ParameterView current = currentRows.getFirst();
             BigDecimal min = patch.fields().contains("physical_min") ? patch.physicalMin() : current.physicalMin();
             BigDecimal max = patch.fields().contains("physical_max") ? patch.physicalMax() : current.physicalMax();
             validateRange(min, max);
@@ -106,29 +88,8 @@ public class ReferenceParameterService {
                 values.put("description", patch.description());
             }
 
-            List<String> assignments = new ArrayList<>();
-            List<Object> parameters = new ArrayList<>();
-            values.forEach((column, value) -> {
-                assignments.add(column + " = ?");
-                parameters.add(value);
-            });
-            parameters.add(code);
-            return jdbcTemplate.query("""
-                    UPDATE ref.parameters SET
-                    """ + String.join(", ", assignments) + " WHERE parameter_code = ? RETURNING " + COLUMNS,
-                    this::mapParameter, parameters.toArray()).getFirst();
+            return referenceParameterDao.update(code, values);
         });
-    }
-
-    private ParameterView mapParameter(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
-        return new ParameterView(
-                rs.getString("parameter_code"),
-                rs.getString("name_vi"),
-                rs.getString("unit"),
-                rs.getString("category"),
-                rs.getBigDecimal("physical_min"),
-                rs.getBigDecimal("physical_max"),
-                rs.getString("description"));
     }
 
     private void validateRange(BigDecimal min, BigDecimal max) {
@@ -137,16 +98,6 @@ public class ReferenceParameterService {
                     List.of(new vn.aiot.biochar.common.api.ApiErrorResponse.ErrorDetail(
                             "physical_min", "physical_min phải ≤ physical_max")));
         }
-    }
-
-    public record ParameterView(
-            @JsonProperty("parameter_code") String parameterCode,
-            @JsonProperty("name_vi") String nameVi,
-            String unit,
-            String category,
-            @JsonProperty("physical_min") BigDecimal physicalMin,
-            @JsonProperty("physical_max") BigDecimal physicalMax,
-            String description) {
     }
 
     public static class ParameterPatch {

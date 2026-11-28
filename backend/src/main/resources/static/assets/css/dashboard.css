@@ -87,6 +87,34 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 .tv5-chart-detail { border-radius: 12px; border: 1px solid #e7eee9; background: #f9fcfa; padding: 14px; }
 .tv5-chart-detail h3 { margin: 0; font-size: .95rem; }
 .tv5-chart-detail .table { font-size: .85rem; }
+.iot-map {
+  position: relative;
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid #dfe9e2;
+  border-radius: 12px;
+  background-color: #f7fbf8;
+  background-image: linear-gradient(#e7efe9 1px, transparent 1px), linear-gradient(90deg, #e7efe9 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.iot-map-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 120px;
+  overflow: hidden;
+  padding: 5px 9px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 2px 8px #183d2870;
+  color: #fff;
+  font-size: .76rem;
+  font-weight: 700;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.iot-map-marker:hover { background: var(--primary-dark); color: #fff; }
 @media (max-width: 1050px) {
   .tv5-chart-layout.has-selection { grid-template-columns: minmax(0, 1fr); }
 }

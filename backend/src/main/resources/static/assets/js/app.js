@@ -1,3 +1,8 @@
+import { handleTv3Action, handleTv3Submit, renderTv3Page, tv3Pages } from './tv3.js';
+import { handleTv4Action, handleTv4Submit, renderTv4Page, tv4Pages } from './tv4.js';
+import { handleTv5Action, handleTv5Submit, renderTv5Page, tv5Pages } from './tv5.js';
+import { handleTv6Action, handleTv6Submit, renderTv6Page, tv6Pages } from './tv6.js';
+
 const API_ROOT = '/api/v1';
 const TOKEN_KEY = 'aiot.accessToken';
 const REFRESH_KEY = 'aiot.refreshToken';
@@ -11,6 +16,7 @@ const state = {
   userQuery: '',
   generatedKey: null,
   renderId: 0,
+  readingFilters: { sensor_id: '', from: '', to: '', limit: '100' },
 };
 
 const root = document.querySelector('#root');
@@ -22,6 +28,12 @@ const numberText = (value, digits = 2) => value == null ? '—' : Number(value).
 
 const pages = [
   { id: 'dashboard', title: 'Tổng quan', permission: 'reporting.read', group: 'Vận hành', icon: '◫' },
+  { id: 'devices', title: 'Bản đồ thiết bị', permission: 'iot.read', group: 'IoT', icon: '⌖' },
+  { id: 'monitoring', title: 'Giám sát cảm biến', permission: 'iot.read', group: 'IoT', icon: '⌁' },
+  ...tv3Pages,
+  ...tv4Pages,
+  ...tv5Pages,
+  ...tv6Pages,
   { id: 'users', title: 'Người dùng', permission: 'iam.read', group: 'Quản trị', icon: '♙' },
   { id: 'roles', title: 'Vai trò & quyền', permission: 'iam.read', group: 'Quản trị', icon: '◇' },
   { id: 'api-keys', title: 'API keys', permission: 'iam.read', group: 'Quản trị', icon: '⌘' },
@@ -49,7 +61,7 @@ function setSession(data) {
 
 async function api(path, options = {}, mayRefresh = true) {
   const headers = new Headers(options.headers || {});
-  headers.set('Accept', 'application/json');
+  headers.set('Accept', options.responseType === 'blob' ? '*/*' : 'application/json');
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   if (state.accessToken && !options.public) headers.set('Authorization', `Bearer ${state.accessToken}`);
 
@@ -58,8 +70,9 @@ async function api(path, options = {}, mayRefresh = true) {
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
-  const text = await response.text();
-  const result = text ? JSON.parse(text) : null;
+  const result = options.responseType === 'blob'
+    ? await response.blob()
+    : await response.text().then((text) => text ? JSON.parse(text) : null);
 
   if (response.status === 401 && mayRefresh && state.refreshToken
       && path !== '/auth/login' && path !== '/auth/refresh') {
@@ -85,7 +98,9 @@ async function api(path, options = {}, mayRefresh = true) {
     error.details = result?.error?.details || [];
     throw error;
   }
-  return { data: result?.data, meta: result?.meta, status: response.status };
+  return options.responseType === 'blob'
+    ? { data: result, status: response.status }
+    : { data: result?.data, meta: result?.meta, status: response.status };
 }
 
 function showLoginError(message) {
@@ -190,7 +205,8 @@ function loadingPage() {
 }
 
 async function navigate(pageId) {
-  const page = visiblePages().find((item) => item.id === pageId);
+  const allowedPages = visiblePages();
+  const page = allowedPages.find((item) => item.id === pageId) || allowedPages[0];
   if (!page) return;
   state.page = page.id;
   const renderId = ++state.renderId;
@@ -208,7 +224,13 @@ async function navigate(pageId) {
 }
 
 async function renderPage(pageId) {
+  if (pageId.startsWith('tv3-')) return renderTv3Page(pageId, api, state.user);
+  if (pageId.startsWith('tv4-')) return renderTv4Page(pageId, api, state.user);
+  if (pageId.startsWith('tv5-')) return renderTv5Page(pageId, api, state.user);
+  if (pageId.startsWith('tv6-')) return renderTv6Page(pageId, api, state.user);
   if (pageId === 'dashboard') return renderDashboard();
+  if (pageId === 'devices') return renderDevices();
+  if (pageId === 'monitoring') return renderMonitoring();
   if (pageId === 'users') return renderUsers();
   if (pageId === 'roles') return renderRoles();
   if (pageId === 'api-keys') return renderApiKeys();
@@ -250,6 +272,112 @@ async function renderDashboard() {
         <th>Ô</th><th>Địa điểm</th><th>Node</th><th>Lần đo gần nhất</th><th>pH / EC</th><th>SQI</th><th>Cảnh báo</th>
       </tr></thead><tbody>${plots || '<tr><td class="empty" colspan="7">Chưa có dữ liệu ô thí nghiệm</td></tr>'}</tbody></table></div>
     </article>`;
+}
+
+async function renderDevices() {
+  const { data } = await api('/devices');
+  const nodes = [...new Map(data.devices
+    .filter((device) => device.node_id)
+    .map((device) => [device.node_id, device])).values()];
+  const locatedNodes = nodes.filter((node) => {
+    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
+    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
+    return Number.isFinite(latitude) && Number.isFinite(longitude);
+  });
+  const latitudes = locatedNodes.map((node) => Number(node.node_latitude ?? node.gateway_latitude));
+  const longitudes = locatedNodes.map((node) => Number(node.node_longitude ?? node.gateway_longitude));
+  const minLat = Math.min(...latitudes);
+  const maxLat = Math.max(...latitudes);
+  const minLon = Math.min(...longitudes);
+  const maxLon = Math.max(...longitudes);
+  const markers = locatedNodes.map((node) => {
+    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
+    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
+    const left = 8 + ((longitude - minLon) / (maxLon - minLon || 1)) * 84;
+    const top = 8 + ((maxLat - latitude) / (maxLat - minLat || 1)) * 84;
+    return `<a class="iot-map-marker" style="left:${left}%;top:${top}%" title="${escapeHtml(node.node_code)}"
+      href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}"
+      target="_blank" rel="noopener noreferrer">${escapeHtml(node.node_code)}</a>`;
+  }).join('');
+  const rows = data.devices.map((device) => {
+    const latitude = device.node_latitude ?? device.gateway_latitude;
+    const longitude = device.node_longitude ?? device.gateway_longitude;
+    const location = latitude != null && longitude != null
+      ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}" target="_blank" rel="noopener noreferrer">${numberText(latitude, 6)}, ${numberText(longitude, 6)}</a>`
+      : '—';
+    const status = device.sensor_status || device.node_status || device.gateway_status || '—';
+    return `<tr>
+      <td><strong>${escapeHtml(device.gateway_code || '—')}</strong><div class="small muted">${escapeHtml(device.gateway_model || '')}</div></td>
+      <td>${escapeHtml(device.node_code || '—')}<div class="small muted">${escapeHtml(device.plot_code || 'Chưa gán ô')}</div></td>
+      <td>${escapeHtml(device.sensor_code || '—')}<div class="small muted">${escapeHtml(device.sensor_model || '')}</div></td>
+      <td><span class="badge ${status === 'ONLINE' || status === 'ACTIVE' ? 'badge-ok' : 'badge-warn'}">${escapeHtml(status)}</span></td>
+      <td>${location}</td>
+      <td>${dateText(device.node_last_seen_at || device.gateway_last_seen_at)}</td>
+      <td>${device.sensor_id ? `<button class="btn btn-sm" data-action="monitor-sensor" data-id="${escapeHtml(device.sensor_id)}">Theo dõi</button>` : ''}</td>
+    </tr>`;
+  }).join('');
+  return `<div id="notice" hidden></div>
+    <div class="page-header"><div><h1>Bản đồ thiết bị</h1><p class="muted">${nodes.length} node · ${data.count} bản ghi thiết bị</p></div>
+      <div class="page-actions"><button class="btn" data-action="refresh-page">Làm mới</button></div></div>
+    <article class="card">
+      <div class="card-head"><div><h2>Vị trí node tương đối</h2><p class="small muted">Vị trí dựa trên tọa độ GPS đã lưu; chọn một điểm để mở vị trí trên OpenStreetMap.</p></div></div>
+      ${locatedNodes.length
+        ? `<div class="iot-map">${markers}</div>`
+        : '<div class="empty muted">Chưa có node nào được gán tọa độ GPS.</div>'}
+    </article>
+    <article class="card"><div class="card-head"><h2>Gateway, node và cảm biến</h2></div>
+      <div class="table-wrap"><table class="table"><thead><tr>
+        <th>Gateway</th><th>Node / ô</th><th>Cảm biến</th><th>Trạng thái</th><th>Tọa độ</th><th>Gần nhất</th><th></th>
+      </tr></thead><tbody>${rows || '<tr><td class="empty" colspan="7">Chưa có thiết bị.</td></tr>'}</tbody></table></div>
+    </article>`;
+}
+
+async function renderMonitoring() {
+  const filters = state.readingFilters;
+  const query = new URLSearchParams({ limit: filters.limit || '100' });
+  if (filters.sensor_id) query.set('sensor_id', filters.sensor_id);
+  if (filters.from) query.set('from', new Date(filters.from).toISOString());
+  if (filters.to) query.set('to', new Date(filters.to).toISOString());
+  const [{ data: devices }, { data: result }] = await Promise.all([
+    api('/devices'), api(`/devices/readings?${query}`),
+  ]);
+  const sensors = [...new Map(devices.devices
+    .filter((device) => device.sensor_id)
+    .map((device) => [device.sensor_id, device])).values()];
+  const sensorNames = new Map(sensors.map((sensor) => [sensor.sensor_id, sensor.sensor_code]));
+  const options = sensors.map((sensor) => `<option value="${escapeHtml(sensor.sensor_id)}" ${sensor.sensor_id === filters.sensor_id ? 'selected' : ''}>
+    ${escapeHtml(sensor.sensor_code)} · ${escapeHtml(sensor.node_code || 'Chưa có node')} · ${escapeHtml(sensor.plot_code || 'Chưa gán ô')}
+  </option>`).join('');
+  const readings = result.readings || [];
+  const suspectCount = readings.filter((reading) => ['SUSPECT', 'INVALID'].includes(reading.quality_status)).length;
+  const calibratedCount = readings.filter((reading) => reading.calibration_applied).length;
+  const rows = readings.map((reading) => `<tr>
+    <td>${dateText(reading.measured_at)}</td><td>${escapeHtml(sensorNames.get(reading.sensor_id) || reading.sensor_id)}</td>
+    <td>${numberText(reading.ph)} / ${numberText(reading.ec, 3)}</td>
+    <td>${numberText(reading.soil_moisture)}% / ${numberText(reading.soil_temperature)}°C</td>
+    <td>${numberText(reading.n)} / ${numberText(reading.p)} / ${numberText(reading.k)}</td>
+    <td><span class="badge ${reading.quality_status === 'VALID' ? 'badge-ok' : reading.quality_status === 'INVALID' ? 'badge-bad' : 'badge-warn'}">${escapeHtml(reading.quality_status || 'RAW')}</span>
+      ${(reading.quality_flags || []).map((flag) => `<span class="badge">${escapeHtml(flag)}</span>`).join('')}</td>
+    <td>${reading.calibration_applied ? 'Có' : 'Không'}</td>
+  </tr>`).join('');
+  return `<div id="notice" hidden></div>
+    <div class="page-header"><div><h1>Giám sát cảm biến</h1><p class="muted">Dữ liệu đo gần nhất theo bộ lọc thời gian và cảm biến.</p></div></div>
+    <form id="reading-filter" class="toolbar card">
+      <label class="field grow"><span class="field-label">Cảm biến</span><select name="sensor_id">
+        <option value="">Tất cả cảm biến</option>${options}</select></label>
+      <label class="field"><span class="field-label">Từ thời điểm</span><input name="from" type="datetime-local" value="${escapeHtml(filters.from)}"></label>
+      <label class="field"><span class="field-label">Đến thời điểm</span><input name="to" type="datetime-local" value="${escapeHtml(filters.to)}"></label>
+      <label class="field"><span class="field-label">Số bản ghi</span><input name="limit" type="number" min="1" max="500" value="${escapeHtml(filters.limit)}"></label>
+      <button class="btn btn-primary" type="submit">Lọc dữ liệu</button>
+    </form>
+    <div class="grid-3">
+      <article class="stat"><div class="stat-label">Số bản ghi</div><div class="stat-value">${readings.length}</div></article>
+      <article class="stat ${suspectCount ? 'stat-warn' : 'stat-ok'}"><div class="stat-label">Nghi ngờ / không hợp lệ</div><div class="stat-value">${suspectCount}</div></article>
+      <article class="stat"><div class="stat-label">Đã áp dụng hiệu chuẩn</div><div class="stat-value">${calibratedCount}</div></article>
+    </div>
+    <article class="card"><div class="table-wrap"><table class="table"><thead><tr>
+      <th>Thời điểm đo</th><th>Sensor ID</th><th>pH / EC</th><th>Độ ẩm / nhiệt độ</th><th>N / P / K</th><th>Chất lượng</th><th>Hiệu chuẩn</th>
+    </tr></thead><tbody>${rows || '<tr><td class="empty" colspan="7">Không có số đo phù hợp.</td></tr>'}</tbody></table></div></article>`;
 }
 
 async function renderUsers() {
@@ -474,6 +602,20 @@ root.addEventListener('click', async (event) => {
     } else if (action === 'dismiss-key') {
       state.generatedKey = null;
       await navigate('api-keys');
+    } else if (action === 'monitor-sensor') {
+      state.readingFilters.sensor_id = button.dataset.id;
+      history.pushState(null, '', '#monitoring');
+      await navigate('monitoring');
+    } else if (action.startsWith('tv3-')) {
+      await handleTv3Action(button, api, () => navigate(state.page), notice);
+    } else if (action.startsWith('tv4-')) {
+      await handleTv4Action(button, api, () => navigate(state.page), notice, state.page);
+    } else if (action.startsWith('tv5-')) {
+      await handleTv5Action(button, api, () => navigate(state.page), notice);
+    } else if (action.startsWith('tv6-')) {
+      await handleTv6Action(button, api, () => navigate(state.page), notice);
+    } else if (action === 'refresh-page') {
+      await navigate(state.page);
     }
   } catch (error) {
     notice(error.message);
@@ -498,6 +640,15 @@ root.addEventListener('submit', async (event) => {
     } else if (form.id === 'user-filter') {
       state.userQuery = String(formValues(form).q || '').trim();
       await navigate('users');
+    } else if (form.id === 'reading-filter') {
+      const input = formValues(form);
+      state.readingFilters = {
+        sensor_id: input.sensor_id || '',
+        from: input.from || '',
+        to: input.to || '',
+        limit: input.limit || '100',
+      };
+      await navigate('monitoring');
     } else if (form.id === 'create-user-form') {
       const input = formValues(form);
       const body = {
@@ -544,6 +695,14 @@ root.addEventListener('submit', async (event) => {
       await api('/auth/change-password', { method: 'POST', body: formValues(form) });
       form.reset();
       notice('Đã đổi mật khẩu.', 'success');
+    } else if (form.id.startsWith('tv3-')) {
+      await handleTv3Submit(form, api, () => navigate(state.page), notice);
+    } else if (form.id.startsWith('tv4-')) {
+      await handleTv4Submit(form, api, () => navigate(state.page), notice, state.page);
+    } else if (form.id.startsWith('tv5-')) {
+      await handleTv5Submit(form, api, () => navigate(state.page), notice, state.user);
+    } else if (form.id.startsWith('tv6-')) {
+      await handleTv6Submit(form, api, () => navigate(state.page), notice, state.user);
     }
   } catch (error) {
     if (form.id === 'login-form') showLoginError(error.message);

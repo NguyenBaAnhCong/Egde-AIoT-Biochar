@@ -120,9 +120,11 @@ BEGIN
         VALUES ('iot.sensor_readings', NEW.reading_id::text, 'CLEAN',
                 COALESCE(NULLIF(current_setting('app.change_reason', true), ''), 'Manual correction'),
                 jsonb_build_object('ph', OLD.ph, 'ec', OLD.ec, 'soil_moisture', OLD.soil_moisture,
-                                   'n', OLD.n, 'p', OLD.p, 'k', OLD.k, 'quality_status', OLD.quality_status),
+                                   'soil_temperature', OLD.soil_temperature, 'n', OLD.n, 'p', OLD.p, 'k', OLD.k,
+                                   'quality_status', OLD.quality_status),
                 jsonb_build_object('ph', NEW.ph, 'ec', NEW.ec, 'soil_moisture', NEW.soil_moisture,
-                                   'n', NEW.n, 'p', NEW.p, 'k', NEW.k, 'quality_status', NEW.quality_status),
+                                   'soil_temperature', NEW.soil_temperature, 'n', NEW.n, 'p', NEW.p, 'k', NEW.k,
+                                   'quality_status', NEW.quality_status),
                 NULLIF(current_setting('app.user_id', true), '')::uuid,
                 CASE WHEN NULLIF(current_setting('app.user_id', true), '') IS NULL THEN 'SYSTEM' ELSE 'USER' END);
     END IF;

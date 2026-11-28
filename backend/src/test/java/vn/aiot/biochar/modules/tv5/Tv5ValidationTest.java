@@ -1,0 +1,82 @@
+package vn.aiot.biochar.modules.tv5;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import vn.aiot.biochar.common.exception.AppException;
+
+class Tv5ValidationTest {
+
+    @Test
+    void rejectsSqiClassificationRangesWithAGapBeforeDatabaseAccess() {
+        Tv5SqiService service = new Tv5SqiService(null, null);
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> service.createDefinition(UUID.randomUUID(), Map.of(
+                        "code", "SQI-TEST",
+                        "name", "Invalid SQI classes",
+                        "coverage", 80,
+                        "indicators", List.of(Map.of(
+                                "parameter_code", "PH",
+                                "source", "SENSOR",
+                                "scoring_function", "MORE_IS_BETTER",
+                                "lower_limit", 0,
+                                "upper_limit", 14,
+                                "weight", 1)),
+                        "classes", List.of(
+                                Map.of("class_code", "VERY_GOOD", "min_value", 0, "max_value", 0.4),
+                                Map.of("class_code", "GOOD", "min_value", 0.5, "max_value", 1.0001)))));
+
+        assertEquals(400, exception.status());
+    }
+
+    @Test
+    void requiresResolutionNoteBeforeOpeningTransaction() {
+        Tv5AlertService service = new Tv5AlertService(null, null);
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> service.changeAlert(UUID.randomUUID(), UUID.randomUUID(),
+                        Map.of("status", "RESOLVED")));
+
+        assertEquals(400, exception.status());
+    }
+
+    @Test
+    void rejectsUnsupportedAlertSourceBeforeDatabaseAccess() {
+        Tv5AlertService service = new Tv5AlertService(null, null);
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> service.createRule(UUID.randomUUID(), Map.of(
+                        "code", "DQ_RULE",
+                        "name", "Unsupported source",
+                        "source", "DATA_QUALITY",
+                        "condition", "GT",
+                        "severity", "HIGH",
+                        "high", 1)));
+
+        assertEquals(400, exception.status());
+    }
+
+    @Test
+    void rejectsReportDateRangeInReverseOrderBeforeDatabaseAccess() {
+        Tv5ReportService service = new Tv5ReportService(null, null, null, ".", "");
+
+        AppException exception = assertThrows(
+                AppException.class,
+                () -> service.create(UUID.randomUUID(), Map.of(
+                        "type", "TECHNICAL",
+                        "format", "PDF",
+                        "experiment", UUID.randomUUID().toString(),
+                        "from", "2026-03-02",
+                        "to", "2026-03-01")));
+
+        assertEquals(400, exception.status());
+    }
+}

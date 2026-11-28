@@ -8,29 +8,26 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import vn.aiot.biochar.dao.AccessLogDao;
 
 @Component
 public class AccessLogFilter extends OncePerRequestFilter {
 
-    private static final Logger log = LoggerFactory.getLogger(AccessLogFilter.class);
     private static final long ERROR_SAMPLE_MILLIS = 60_000;
 
-    private final JdbcTemplate jdbcTemplate;
+    private final AccessLogDao accessLogDao;
     private final long apiKeySampleMillis;
     private final ConcurrentMap<String, Long> lastApiKeyLog = new ConcurrentHashMap<>();
 
     public AccessLogFilter(
-            JdbcTemplate jdbcTemplate,
+            AccessLogDao accessLogDao,
             @Value("${app.audit.api-key-sample-seconds:300}") long apiKeySampleSeconds) {
-        this.jdbcTemplate = jdbcTemplate;
+        this.accessLogDao = accessLogDao;
         this.apiKeySampleMillis = Math.max(1, apiKeySampleSeconds) * 1_000;
     }
 
@@ -81,16 +78,9 @@ public class AccessLogFilter extends OncePerRequestFilter {
         if (userAgent != null && userAgent.length() > 500) {
             userAgent = userAgent.substring(0, 500);
         }
-        try {
-            jdbcTemplate.update("""
-                    INSERT INTO audit.access_logs
-                        (user_id, api_key_id, action, resource, http_method, status_code, ip_address, user_agent)
-                    VALUES (?, ?, 'API_CALL', ?, ?, ?, ?::inet, ?)
-                    """, userId, apiKey == null ? null : apiKey.id(), resource, method,
-                    status, request.getRemoteAddr(), userAgent);
-        } catch (RuntimeException exception) {
-            log.warn("Không ghi được access_logs cho {} {}", method, resource, exception);
-        }
+        accessLogDao.recordApiCall(
+                userId, apiKey == null ? null : apiKey.id(), resource, method,
+                status, request.getRemoteAddr(), userAgent);
     }
 
     private boolean shouldSampleApiKey(java.util.UUID keyId, int status, long now) {

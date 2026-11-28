@@ -1,60 +1,200 @@
-# Edge-AIoT Biochar
+# Edge-AIoT Biochar Platform
 
-Project migration workspace. The original `aiot-main` project remains unchanged.
+An AIoT platform for monitoring soil and biochar workflows, managing sensor data, evaluating
+data quality, and supporting embedded machine-learning models and over-the-air (OTA) updates.
 
-## Current implementation
+The application combines a Java backend with a lightweight browser interface. Optional edge
+components support simulated gateway ingestion and ML experimentation.
 
-- Backend: Java 21, Maven, Spring Boot 4.1.1, JDBC and PostgreSQL.
-- Frontend: static HTML, CSS and vanilla JavaScript served by Spring Boot.
-- Database: PostgreSQL 16; the existing initialization SQL and migrations are retained.
-- TV1 backend: authentication, API keys, users, roles, permissions, organizations, audit,
-  reference parameters, dashboard summary and system status.
-- Demo seed and pending SQL migrations run automatically in the isolated Compose database.
+## Technology
 
-The database schema and TV1 API documents copied from the original project are kept under
-`database/` and `docs/reference/`. No React or Node.js backend code is used by this Java
-application.
+- **Backend:** Java 21, Spring Boot 4.1.1, Maven, JDBC
+- **Database:** PostgreSQL 16
+- **Frontend:** static HTML, CSS, and vanilla JavaScript served by Spring Boot
+- **Optional gateway simulator:** Node.js 20+
+- **Optional ML tooling and edge runtime:** Python, Jupyter, and TensorFlow Lite
+- **Deployment:** Docker Compose
 
-## Run locally
+The business API is implemented in Java. The gateway simulator and ML assets are separate
+optional components; neither is a Node.js backend for the application.
 
-1. Copy `.env.example` to `.env`, replace `JWT_SECRET` with a random value of at least
-   32 characters, and keep `.env` local. Spring Boot loads this file when started from the
-   project root.
-2. Start PostgreSQL:
+## Features
 
-   ```powershell
-   docker compose up -d db
-   ```
+| Area | Capabilities |
+|---|---|
+| Identity and operations | Authentication, users, roles, permissions, API keys, audit logs, reference data, dashboard, and system status |
+| IoT devices | Gateway and sensor inventory, reading ingestion and monitoring, device configuration, and calibration workflows |
+| Farm and experiments | Farm sites, plots, crops, seasons, experiments, treatments, and growth stages |
+| Biochar and laboratory | Feedstock and biochar batches, enrichment, traceability, lab samples and results, verification, and spreadsheet workflows |
+| Data quality and datasets | Quality rules and checks, issue resolution, dataset versions, expert labels, readiness checks, and CSV export |
+| Soil health and reporting | Versioned Soil Quality Index (SQI), alerts, recommendations, technical/economic/environmental reports, and optional scheduled jobs |
+| Embedded ML and OTA | Model registry, evaluation metrics, acceptance and approval, inference history, OTA packages and deployments, progress, and rollback |
 
-3. From the project root, run the backend:
+### API overview
 
-   ```powershell
-   mvn -f backend/pom.xml spring-boot:run
-   ```
+All application APIs use the `/api/v1` prefix.
 
-4. When running with Maven, open `http://localhost:8080/`. The public health endpoint is
-   `http://localhost:8080/api/v1/health`. When running the full Docker Compose stack instead,
-   open `http://localhost:8081/` and use `http://localhost:8081/api/v1/health`.
-   The Maven run configuration uses the project root as its working directory so it loads
-   `.env`, and sets a PostgreSQL-compatible Vietnam timezone for the local JVM.
-   With the example development seed, sign in as `admin` using the value of
-   `DEV_DEFAULT_PASSWORD` from `.env` (default: `Biochar@2026`).
+| Domain | API prefix |
+|---|---|
+| Health | `/api/v1/health` |
+| Authentication and administration | `/api/v1/auth`, `/api/v1/users`, `/api/v1/roles`, `/api/v1/api-keys`, `/api/v1/audit` |
+| Devices, gateways, and calibration | `/api/v1/devices`, `/api/v1/gateway`, `/api/v1/calibration` |
+| Farm, experiments, biochar, and laboratory | `/api/v1/farm`, `/api/v1/experiment`, `/api/v1/biochar`, `/api/v1/laboratory` |
+| Data quality and datasets | `/api/v1/quality`, `/api/v1/datasets` |
+| SQI, alerts, and reports | `/api/v1/tv5` |
+| ML registry and inference | `/api/v1/ml` |
+| OTA packages and deployments | `/api/v1/ota` |
 
-When running from the project root, the Java backend loads database settings from `.env`.
-`SPRING_DATASOURCE_URL`, `DB_USER`, and `DB_PASSWORD` can override the corresponding
-`POSTGRES_*` settings. The example database port is 5433 from the host and 5432 inside
-Docker Compose. Demo users receive the configured development password only when
-`SEED_DEV_PASSWORDS=true`; do not enable this in production.
+The web application uses authenticated user permissions. Gateway ingestion and optional
+agent operations use API keys with the required scopes.
 
-## Database safety
+## Quick start
 
-The Compose stack uses its own `aiot_biochar_java_pgdata` volume and host port 5433 to avoid
-colliding with the original project. Initialization and seed SQL are mounted read-only.
-Pending migrations are applied by the Java backend when `APP_MIGRATIONS_ENABLED=true`.
-Applied SQL files must not be edited; schema changes belong in a new migration.
+### Prerequisites
 
-## Current scope
+- Docker Desktop with Docker Compose
+- Java 21 and Maven 3.9+ for running the backend outside Docker
+- Node.js 20+ only if running the optional gateway simulator locally
+- Python and Jupyter only if using the ML notebooks or edge runtime
 
-The TV1 backend APIs and the vanilla JavaScript login, dashboard and administration screens
-are implemented. Database-backed workflows still require a running PostgreSQL instance; the
-Compose stack could not be exercised when Docker Desktop was unavailable.
+### Run the full application with Docker
+
+Run these commands from the repository root in PowerShell:
+
+```powershell
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+```
+
+Edit `.env` before use: set a private `JWT_SECRET` of at least 32 characters and change
+development database and user passwords. Keep `.env` out of version control.
+
+Build and start PostgreSQL and the backend:
+
+```powershell
+docker compose up -d --build backend
+docker compose ps
+```
+
+Open the application at <http://localhost:8081/>. The health endpoint is
+<http://localhost:8081/api/v1/health>.
+
+The database is exposed on host port `5433` by default. The application container connects to
+PostgreSQL on its internal port `5432`.
+
+### Run the backend locally with Maven
+
+Docker can provide PostgreSQL while Maven runs the Java application on host port `8080`:
+
+```powershell
+docker compose up -d db
+mvn -f backend/pom.xml spring-boot:run
+```
+
+Open <http://localhost:8080/>. Stop the Maven process with **Ctrl+C** in its terminal.
+Run Maven from the repository root so the backend loads the project-root `.env` file.
+
+### Run on both ports
+
+To run the Docker backend on `8081` and the local Maven backend on `8080`, start Docker first:
+
+```powershell
+docker compose up -d --build backend
+```
+
+Then, in a second terminal at the repository root:
+
+```powershell
+mvn -f backend/pom.xml spring-boot:run
+```
+
+Both backends use the same PostgreSQL database when configured with the same project `.env`.
+Ensure ports `8080`, `8081`, and `5433` are available.
+
+## Optional gateway simulator
+
+The simulator sends readings to the Java API. Its OTA agent is disabled by default.
+Create an API key in the application and set `GATEWAY_API_KEY` in `.env` with the
+`iot.ingest` scope. To enable OTA operations, the key also needs `ota.update`.
+
+Start the simulator profile with:
+
+```powershell
+docker compose --profile simulator up -d --build
+```
+
+Only enable `OTA_AGENT_ENABLED=true` after configuring an artifact host and replacing demo
+artifact URIs, sizes, and SHA-256 values with real artifacts. The included agent verifies
+downloads and simulates activation; it does not flash physical hardware.
+
+See the [gateway simulator guide](gateway-simulator/README.md) for local setup and configuration.
+
+## Database and migrations
+
+- Initialization SQL is in `database/init/`; development seed data is in `database/seed/`.
+- The Compose database persists in the `aiot_biochar_java_pgdata` named volume.
+- Pending migrations in `database/migrations/` are applied by the backend when
+  `APP_MIGRATIONS_ENABLED=true`.
+- Do not edit migrations that have already been applied. Add a new migration for schema changes.
+- `docker compose down` stops and removes containers but keeps named volumes.
+  **`docker compose down -v` deletes the database volume and its data.**
+
+Development seed accounts and example credentials are for local testing only. Set
+`SEED_DEV_PASSWORDS=false` outside development; do not use the example credentials or
+secrets in production.
+
+## Tests and validation
+
+Run backend tests from the repository root:
+
+```powershell
+mvn -f backend/pom.xml test
+```
+
+Run the simulator tests:
+
+```powershell
+Push-Location gateway-simulator
+npm test
+Pop-Location
+```
+
+Validate the Compose configuration, including the optional simulator:
+
+```powershell
+docker compose --profile simulator config
+```
+
+## Machine-learning assets
+
+The `ml/` directory preserves notebooks, demo datasets, evaluation outputs, model artifacts,
+and a Python edge runtime. The notebooks use simulated data; their results should not be
+presented as field validation. The Java API manages model versions, acceptance metrics,
+inference records, and OTA control-plane workflows.
+
+See the [TV6 implementation guide](docs/tv6/README.md) for model acceptance requirements and
+OTA setup. Do not run legacy registration SQL in `ml/output/` against the current database.
+
+## Repository layout
+
+```text
+backend/             Java/Spring Boot API and static web application
+database/init/       PostgreSQL schema initialization
+database/seed/       Development seed data
+database/migrations/ Versioned SQL migrations
+docs/                Feature and team implementation guides
+gateway-simulator/   Optional Node.js gateway and OTA simulator
+ml/                  ML notebooks, sample data, model artifacts, and edge runtime
+docker-compose.yml   Local development services
+.env.example         Development configuration template
+```
+
+## Feature guides
+
+- [TV2 - IoT devices and sensors](docs/tv2/README.md)
+- [TV3 - Farm, experiments, biochar, and laboratory](docs/tv3/README.md)
+- [TV4 - Data quality and datasets](docs/tv4/README.md)
+- [TV5 - Soil health, alerts, and reporting](docs/tv5/README.md)
+- [TV6 - Embedded ML and OTA](docs/tv6/README.md)
+

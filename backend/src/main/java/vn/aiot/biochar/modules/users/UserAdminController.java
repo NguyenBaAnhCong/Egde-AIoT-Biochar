@@ -23,6 +23,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.common.exception.AppException;
+import vn.aiot.biochar.dto.ResetPasswordResult;
+import vn.aiot.biochar.dto.UserPage;
+import vn.aiot.biochar.dto.UserView;
 import vn.aiot.biochar.modules.auth.AppUser;
 
 @RestController
@@ -37,7 +40,7 @@ public class UserAdminController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<List<UserAdminService.UserView>> list(
+    public ApiResponse<List<UserView>> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String role,
@@ -50,22 +53,22 @@ public class UserAdminController {
         if (role != null && !role.matches("^[A-Z_]{2,32}$")) {
             throw AppException.badRequest("role không hợp lệ");
         }
-        UserAdminService.UserPage result = service.list(q, active, role, page, limit);
+        UserPage result = service.list(q, active, role, page, limit);
         return ApiResponse.page(result.data(), new ApiResponse.PageMeta(page, limit, result.total()));
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAuthority('iam.read')")
-    public ApiResponse<UserAdminService.UserView> get(@PathVariable UUID id) {
+    public ApiResponse<UserView> get(@PathVariable UUID id) {
         return ApiResponse.of(service.get(id));
     }
 
     @PostMapping
     @PreAuthorize("hasAuthority('iam.write')")
-    public ResponseEntity<ApiResponse<UserAdminService.UserView>> create(
+    public ResponseEntity<ApiResponse<UserView>> create(
             @AuthenticationPrincipal AppUser actor,
             @Valid @RequestBody CreateUserRequest request) {
-        UserAdminService.UserView user = service.create(
+        UserView user = service.create(
                 actor.id(),
                 request.username().trim().toLowerCase(Locale.ROOT),
                 request.email().trim().toLowerCase(Locale.ROOT),
@@ -78,7 +81,7 @@ public class UserAdminController {
 
     @PatchMapping("/{id}")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserAdminService.UserView> update(
+    public ApiResponse<UserView> update(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID id,
             @RequestBody UserAdminService.UpdateUserRequest request) {
@@ -100,21 +103,21 @@ public class UserAdminController {
 
     @PostMapping("/{id}/deactivate")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserAdminService.UserView> deactivate(
+    public ApiResponse<UserView> deactivate(
             @AuthenticationPrincipal AppUser actor, @PathVariable UUID id) {
         return ApiResponse.of(service.setActive(actor.id(), id, false));
     }
 
     @PostMapping("/{id}/activate")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserAdminService.UserView> activate(
+    public ApiResponse<UserView> activate(
             @AuthenticationPrincipal AppUser actor, @PathVariable UUID id) {
         return ApiResponse.of(service.setActive(actor.id(), id, true));
     }
 
     @PostMapping("/{id}/reset-password")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserAdminService.ResetPasswordResult> resetPassword(
+    public ApiResponse<ResetPasswordResult> resetPassword(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID id,
             @Valid @RequestBody(required = false) ResetPasswordRequest request) {
