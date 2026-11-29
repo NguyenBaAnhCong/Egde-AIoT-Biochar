@@ -70,6 +70,30 @@ cập nhật version đang chạy. Agent chỉ được báo ACTIVE sau khi tả
 kích thước và SHA-256. Rollback cập nhật desired version trên backend và giữ trạng thái
 chờ cho tới khi agent xác nhận đã khôi phục.
 
+### Quy tắc bổ sung (migration `21_tv6_ml_ota_rules.sql`)
+
+- Chỉ duyệt được model version đang `TRAINED` hoặc `VALIDATING`; bản đang `DEPLOYED` không
+  bị hạ về `APPROVED` khi bấm duyệt lại.
+- Gói `MODEL` phải trỏ tới version `APPROVED`/`DEPLOYED`; chỉ triển khai gói `RELEASED`;
+  gói `REVOKED` không phát hành lại.
+- Mỗi gateway/node chỉ có một đợt OTA đang chạy (`PENDING`, `DOWNLOADING`, `VERIFY`);
+  backend trả 409 nếu tạo đợt thứ hai.
+- `ACTIVE` bắt buộc `integrity_ok` và `compatibility_ok`.
+- Mỗi gateway chỉ một model `DEPLOYED`: kích hoạt bản mới đưa bản cũ về `APPROVED`;
+  rollback đưa gateway và trạng thái version về đúng bản trước.
+- Khi agent gửi `sha256` (SHA-256 tự tính trên file đã tải) trong PATCH
+  `/api/v1/ota/agent/deployments/{id}`, backend tự so với SHA-256 của gói và quyết định
+  `integrity_ok`; báo `integrity_ok=true` nhưng hash sai sẽ bị từ chối. Gateway simulator đã
+  gửi trường này ở bước VERIFY.
+- Lỗi nghiệp vụ do trigger/hàm database `RAISE EXCEPTION` trả về HTTP 409 kèm thông điệp thay
+  vì 500.
+
+Kiểm tra quy tắc database (chạy trong transaction rồi ROLLBACK, không đổi dữ liệu):
+
+```powershell
+Get-Content database/tests/21_tv6_ml_ota_rules_test.sql | docker compose exec -T db psql -U biochar -d edge_aiot_biochar
+```
+
 Gateway simulator mặc định không chạy OTA. Để bật, API key phải có đồng thời scope
 `iot.ingest` và `ota.update`; đặt trong `.env`:
 

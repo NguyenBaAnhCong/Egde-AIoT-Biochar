@@ -218,6 +218,19 @@ public class JdbcTv6OtaDao implements Tv6OtaDao {
     }
 
     @Override
+    public boolean hasRunningDeployment(String gatewayCode, UUID nodeId) {
+        Long count = jdbcTemplate.queryForObject("""
+                SELECT count(*)
+                FROM ota.ota_deployments d
+                JOIN iot.gateways g ON g.gateway_id = d.gateway_id
+                WHERE g.gateway_code = ?
+                  AND d.node_id IS NOT DISTINCT FROM CAST(? AS uuid)
+                  AND d.status IN ('PENDING', 'DOWNLOADING', 'VERIFY')
+                """, Long.class, gatewayCode, nodeId);
+        return count != null && count > 0;
+    }
+
+    @Override
     public Optional<UUID> createDeployment(UUID packageId, String gatewayCode, UUID nodeId, UUID actorId) {
         String sql = """
                 INSERT INTO ota.ota_deployments (

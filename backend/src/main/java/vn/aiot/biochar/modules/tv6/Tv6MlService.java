@@ -148,8 +148,12 @@ public class Tv6MlService {
             throw AppException.unauthorized("Không xác định được người duyệt.");
         }
         transactions.execute(actorId, "tv6-approve-model-version", () -> {
-            if (dao.modelVersion(modelVersionId).isEmpty()) {
-                throw AppException.notFound("Không tìm thấy phiên bản mô hình.");
+            Map<String, Object> version = dao.modelVersion(modelVersionId)
+                    .orElseThrow(() -> AppException.notFound("Không tìm thấy phiên bản mô hình."));
+            Object status = version.get("status");
+            if (!"TRAINED".equals(status) && !"VALIDATING".equals(status)) {
+                throw AppException.conflict("Chỉ duyệt được phiên bản TRAINED hoặc VALIDATING; phiên bản này đang "
+                        + status + ".");
             }
             dao.approveVersion(modelVersionId, actorId);
             return null;

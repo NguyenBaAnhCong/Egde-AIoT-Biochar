@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -74,6 +75,15 @@ public class GlobalExceptionHandler {
         return response(500, "INTERNAL_ERROR", "Lỗi hệ thống", List.of());
     }
 
+    @ExceptionHandler(UncategorizedSQLException.class)
+    public ResponseEntity<ApiErrorResponse> handleDatabaseRule(UncategorizedSQLException exception) {
+        if ("P0001".equals(findSqlState(exception))) {
+            return response(409, "CONFLICT", databaseRuleMessage(exception), List.of());
+        }
+        log.error("Lỗi cơ sở dữ liệu", exception);
+        return response(500, "INTERNAL_ERROR", "Lỗi hệ thống", List.of());
+    }
+
     @ExceptionHandler(BadSqlGrammarException.class)
     public ResponseEntity<ApiErrorResponse> handleDatabaseQuery(BadSqlGrammarException exception) {
         log.error("Câu truy vấn cơ sở dữ liệu không hợp lệ", exception);
@@ -90,6 +100,20 @@ public class GlobalExceptionHandler {
             int status, String code, String message, List<ErrorDetail> details) {
         return ResponseEntity.status(status)
                 .body(new ApiErrorResponse(new ErrorBody(code, message, details)));
+    }
+
+    private String databaseRuleMessage(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            if (current instanceof SQLException sqlException && sqlException.getMessage() != null) {
+                String text = sqlException.getMessage();
+                text = text.startsWith("ERROR: ") ? text.substring(7) : text;
+                int newline = text.indexOf('\n');
+                return (newline >= 0 ? text.substring(0, newline) : text).trim();
+            }
+            current = current.getCause();
+        }
+        return "Vi phạm quy tắc nghiệp vụ trong cơ sở dữ liệu";
     }
 
     private String findSqlState(Throwable exception) {

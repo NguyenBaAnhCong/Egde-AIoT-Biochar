@@ -26,7 +26,14 @@ public interface Tv6OtaDao {
             BigDecimal progressPct,
             Boolean integrityOk,
             Boolean compatibilityOk,
-            String message) {}
+            String message,
+            String sha256) {
+
+        public DeploymentUpdate(String status, BigDecimal progressPct, Boolean integrityOk,
+                                Boolean compatibilityOk, String message) {
+            this(status, progressPct, integrityOk, compatibilityOk, message, null);
+        }
+    }
 
     List<Map<String, Object>> packages();
 
@@ -55,6 +62,8 @@ public interface Tv6OtaDao {
     Optional<String> lockDeploymentStatus(UUID deploymentId);
 
     List<Map<String, Object>> deploymentEvents(UUID deploymentId);
+
+    boolean hasRunningDeployment(String gatewayCode, UUID nodeId);
 
     Optional<UUID> createDeployment(UUID packageId, String gatewayCode, UUID nodeId, UUID actorId);
 

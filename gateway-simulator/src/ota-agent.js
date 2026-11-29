@@ -144,7 +144,7 @@ export function startOtaAgent({
       await rm(partPath, { force: true });
       throw new Error('SHA-256 artifact không khớp.');
     }
-    return partPath;
+    return { partPath, sha256: actualHash };
   }
 
   async function activateLocally(artifact, partPath) {
@@ -208,7 +208,7 @@ export function startOtaAgent({
         throw new Error('Artifact trước đó không tương thích với gateway/node.');
       }
 
-      const partPath = await downloadAndVerify(target);
+      const { partPath } = await downloadAndVerify(target);
       const restoreLocal = await activateLocally(target, partPath);
       try {
         await request(`/ota/agent/deployments/${encodeURIComponent(deployment.deployment_id)}/rollback-result`, {
@@ -271,7 +271,7 @@ export function startOtaAgent({
           message: `Đang tải artifact (${progressPct}%).`,
         });
       };
-      const partPath = await downloadAndVerify(deployment, onProgress);
+      const { partPath, sha256: verifiedSha256 } = await downloadAndVerify(deployment, onProgress);
       integrityOk = true;
       if (deployment.status !== 'VERIFY') {
         progressPct = 95;
@@ -280,6 +280,7 @@ export function startOtaAgent({
           progress_pct: progressPct,
           integrity_ok: true,
           compatibility_ok: true,
+          sha256: verifiedSha256,
           message: 'Đã xác minh size và SHA-256.',
         });
       }

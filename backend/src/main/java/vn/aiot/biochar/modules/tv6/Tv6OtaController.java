@@ -160,9 +160,10 @@ public class Tv6OtaController {
             @JsonProperty("progress_pct") @DecimalMin("0.0") @DecimalMax("100.0") java.math.BigDecimal progressPct,
             @JsonProperty("integrity_ok") Boolean integrityOk,
             @JsonProperty("compatibility_ok") Boolean compatibilityOk,
-            String message) {
+            String message,
+            @Size(max = 64) String sha256) {
         DeploymentUpdate toInput() {
-            return new DeploymentUpdate(status, progressPct, integrityOk, compatibilityOk, message);
+            return new DeploymentUpdate(status, progressPct, integrityOk, compatibilityOk, message, sha256);
         }
     }
 

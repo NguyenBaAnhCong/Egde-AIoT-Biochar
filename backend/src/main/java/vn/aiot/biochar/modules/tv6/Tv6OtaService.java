@@ -171,8 +171,15 @@ public class Tv6OtaService {
             if (minimumFirmware != null && compareVersions(firmware, minimumFirmware) < 0) {
                 throw AppException.conflict("Firmware hiện tại thấp hơn mức tối thiểu của gói.");
             }
-            return dao.createDeployment(packageId, gatewayCode, nodeId, actorId)
-                    .orElseThrow(() -> AppException.conflict("Gói không còn được phát hành để triển khai."));
+            if (dao.hasRunningDeployment(gatewayCode, nodeId)) {
+                throw AppException.conflict("Thiết bị đang có đợt OTA chưa kết thúc; hãy chờ hoặc xử lý đợt đó trước.");
+            }
+            try {
+                return dao.createDeployment(packageId, gatewayCode, nodeId, actorId)
+                        .orElseThrow(() -> AppException.conflict("Gói không còn được phát hành để triển khai."));
+            } catch (DuplicateKeyException exception) {
+                throw AppException.conflict("Thiết bị đang có đợt OTA chưa kết thúc; hãy chờ hoặc xử lý đợt đó trước.");
+            }
         });
     }
 
@@ -201,8 +208,20 @@ public class Tv6OtaService {
             if ("FAILED".equals(nextStatus) && (request.message() == null || request.message().isBlank())) {
                 throw AppException.badRequest("Cần ghi lý do khi triển khai thất bại.");
             }
+            Boolean integrityOk = request.integrityOk();
+            if (request.sha256() != null && !request.sha256().isBlank()) {
+                String reported = request.sha256().trim().toLowerCase(Locale.ROOT);
+                if (!reported.matches("^[0-9a-f]{64}$")) {
+                    throw AppException.badRequest("sha256 do gateway gửi phải gồm đúng 64 ký tự hex.");
+                }
+                boolean matches = reported.equals(String.valueOf(current.get("sha256")).trim().toLowerCase(Locale.ROOT));
+                if (!matches && Boolean.TRUE.equals(integrityOk)) {
+                    throw AppException.conflict("SHA-256 gateway tính được không khớp với gói OTA.");
+                }
+                integrityOk = matches;
+            }
             if ("VERIFY".equals(nextStatus)
-                    && (!Boolean.TRUE.equals(request.integrityOk()) || !Boolean.TRUE.equals(request.compatibilityOk()))) {
+                    && (!Boolean.TRUE.equals(integrityOk) || !Boolean.TRUE.equals(request.compatibilityOk()))) {
                 throw AppException.conflict("Chỉ chuyển VERIFY khi checksum và tương thích đều đạt.");
             }
             if ("ACTIVE".equals(nextStatus)) {
@@ -214,7 +233,7 @@ public class Tv6OtaService {
                 progress = MAX_PROGRESS;
             }
             DeploymentUpdate normalized = new DeploymentUpdate(nextStatus, progress,
-                    request.integrityOk(), request.compatibilityOk(), trimToNull(request.message()));
+                    integrityOk, request.compatibilityOk(), trimToNull(request.message()));
             if (dao.updateDeployment(deploymentId, normalized) == 0) {
                 throw AppException.notFound("Không tìm thấy đợt triển khai OTA.");
             }
