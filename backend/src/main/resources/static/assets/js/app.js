@@ -16,7 +16,9 @@ const state = {
   userQuery: '',
   generatedKey: null,
   renderId: 0,
-  readingFilters: { sensor_id: '', from: '', to: '', limit: '100' },
+  deviceMapPoints: { gateways: [], nodes: [] },
+  deviceMap: null,
+  readingFilters: { node_id: '', sensor_id: '', plot_id: '', from: '', to: '', limit: '100' },
 };
 
 const root = document.querySelector('#root');
@@ -204,16 +206,113 @@ function loadingPage() {
   return '<div class="spinner-full"><span class="spinner" aria-label="Đang tải"></span></div>';
 }
 
+function destroyDevicesMap() {
+  if (state.deviceMap) {
+    state.deviceMap.remove();
+    state.deviceMap = null;
+  }
+}
+
+function validCoordinate(latitude, longitude) {
+  if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+
+function deviceCoordinate(device, includeGateway = true) {
+  if (validCoordinate(device.node_latitude, device.node_longitude)) {
+    return { latitude: device.node_latitude, longitude: device.node_longitude, source: 'node' };
+  }
+  if (validCoordinate(device.plot_latitude, device.plot_longitude)) {
+    return { latitude: device.plot_latitude, longitude: device.plot_longitude, source: 'plot' };
+  }
+  if (includeGateway && validCoordinate(device.gateway_latitude, device.gateway_longitude)) {
+    return { latitude: device.gateway_latitude, longitude: device.gateway_longitude, source: 'gateway' };
+  }
+  return { latitude: null, longitude: null, source: 'none' };
+}
+
+function connectionState(status) {
+  const normalized = String(status || '').toUpperCase();
+  if (['ONLINE', 'ACTIVE', 'UP', 'CONNECTED'].includes(normalized)) return 'online';
+  if (['OFFLINE', 'INACTIVE', 'DOWN', 'DISCONNECTED', 'RETIRED', 'REMOVED'].includes(normalized)) return 'offline';
+  return 'unknown';
+}
+
+function connectionLabel(state) {
+  return { online: 'Đang kết nối', offline: 'Mất kết nối', unknown: 'Chưa xác định' }[state] || 'Chưa xác định';
+}
+
+function connectionMarkup(state, status) {
+  return `<span class="connection-status connection-${state}"><i></i>${escapeHtml(connectionLabel(state))}${status ? ` · ${escapeHtml(status)}` : ''}</span>`;
+}
+
+function deviceIcon(type, state) {
+  return window.L.divIcon({
+    className: `leaflet-device-icon ${type}-icon status-${state}`,
+    html: `<span><b>${type === 'gateway' ? 'G' : 'N'}</b></span><i class="device-status-dot" aria-label="${escapeHtml(connectionLabel(state))}"></i>`,
+    iconSize: type === 'gateway' ? [34, 34] : [30, 30],
+    iconAnchor: type === 'gateway' ? [17, 17] : [15, 15],
+  });
+}
+
+function initDevicesMap() {
+  const container = document.querySelector('#devices-map');
+  if (!container || !window.L) return;
+  const { gateways, nodes } = state.deviceMapPoints;
+  const points = [...gateways, ...nodes];
+  if (!points.length) return;
+
+  const map = window.L.map(container, { scrollWheelZoom: false });
+  state.deviceMap = map;
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
+  }).addTo(map);
+  const bounds = [];
+  gateways.forEach((gateway) => {
+    const marker = window.L.marker([gateway.latitude, gateway.longitude], { icon: deviceIcon('gateway', gateway.connectionState) })
+      .addTo(map)
+      .bindPopup(`<div class="map-popup"><strong>Gateway ${escapeHtml(gateway.code)}</strong>
+        <div class="map-popup-status">${connectionMarkup(gateway.connectionState, gateway.status)}</div>
+        <dl><dt>Model</dt><dd>${escapeHtml(gateway.model || '—')}</dd>
+        <dt>Node</dt><dd>${escapeHtml(gateway.nodeCodes || 'Chưa có node')}</dd>
+        <dt>Hoạt động gần nhất</dt><dd>${dateText(gateway.lastSeenAt)}</dd>
+        <dt>Tọa độ</dt><dd>${numberText(gateway.latitude, 6)}, ${numberText(gateway.longitude, 6)}</dd></dl></div>`);
+    bounds.push(marker.getLatLng());
+  });
+  nodes.forEach((node) => {
+    const marker = window.L.marker([node.latitude, node.longitude], { icon: deviceIcon('node', node.connectionState) })
+      .addTo(map)
+      .bindPopup(`<div class="map-popup"><strong>Node ${escapeHtml(node.code)}</strong>
+        <div class="map-popup-status">${connectionMarkup(node.connectionState, node.status)}</div>
+        <dl><dt>Gateway</dt><dd>${escapeHtml(node.gatewayCode || '—')}</dd>
+        <dt>Model</dt><dd>${escapeHtml(node.model || '—')}</dd>
+        <dt>Ô thí nghiệm</dt><dd>${escapeHtml(node.plotCode || 'Chưa gán ô')}</dd>
+        <dt>Cảm biến</dt><dd>${escapeHtml(node.sensorCodes || 'Chưa có cảm biến')}</dd>
+        <dt>Hoạt động gần nhất</dt><dd>${dateText(node.lastSeenAt)}</dd>
+        <dt>Tọa độ</dt><dd>${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}${node.coordinateSource === 'plot' ? ' <span class="small">(tọa độ ô)</span>' : ''}</dd></dl>
+        <button class="btn btn-sm map-monitor-button" data-action="monitor-node" data-node-id="${escapeHtml(node.id)}">Xem dữ liệu cảm biến</button></div>`);
+    bounds.push(marker.getLatLng());
+  });
+  map.fitBounds(window.L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 17 });
+}
+
 async function navigate(pageId) {
   const allowedPages = visiblePages();
   const page = allowedPages.find((item) => item.id === pageId) || allowedPages[0];
   if (!page) return;
+  destroyDevicesMap();
   state.page = page.id;
   const renderId = ++state.renderId;
   renderShell(loadingPage(), page.title);
   try {
     const content = await renderPage(page.id);
-    if (renderId === state.renderId) renderShell(content, page.title);
+    if (renderId === state.renderId) {
+      renderShell(content, page.title);
+      if (page.id === 'devices') initDevicesMap();
+    }
   } catch (error) {
     if (!state.user) {
       renderLogin();
@@ -279,29 +378,40 @@ async function renderDevices() {
   const nodes = [...new Map(data.devices
     .filter((device) => device.node_id)
     .map((device) => [device.node_id, device])).values()];
-  const locatedNodes = nodes.filter((node) => {
-    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
-    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
-    return Number.isFinite(latitude) && Number.isFinite(longitude);
-  });
-  const latitudes = locatedNodes.map((node) => Number(node.node_latitude ?? node.gateway_latitude));
-  const longitudes = locatedNodes.map((node) => Number(node.node_longitude ?? node.gateway_longitude));
-  const minLat = Math.min(...latitudes);
-  const maxLat = Math.max(...latitudes);
-  const minLon = Math.min(...longitudes);
-  const maxLon = Math.max(...longitudes);
-  const markers = locatedNodes.map((node) => {
-    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
-    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
-    const left = 8 + ((longitude - minLon) / (maxLon - minLon || 1)) * 84;
-    const top = 8 + ((maxLat - latitude) / (maxLat - minLat || 1)) * 84;
-    return `<a class="iot-map-marker" style="left:${left}%;top:${top}%" title="${escapeHtml(node.node_code)}"
-      href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}"
-      target="_blank" rel="noopener noreferrer">${escapeHtml(node.node_code)}</a>`;
-  }).join('');
+  const gateways = [...new Map(data.devices
+    .filter((device) => validCoordinate(device.gateway_latitude, device.gateway_longitude))
+    .map((device) => [device.gateway_id, {
+      code: device.gateway_code,
+      model: device.gateway_model,
+      latitude: Number(device.gateway_latitude),
+      longitude: Number(device.gateway_longitude),
+      status: device.gateway_status,
+      connectionState: connectionState(device.gateway_status),
+      lastSeenAt: device.gateway_last_seen_at,
+      nodeCodes: [...new Set(data.devices.filter((item) => item.gateway_id === device.gateway_id && item.node_code).map((item) => item.node_code))].join(', '),
+    }])).values()];
+  const locatedNodes = nodes
+    .map((node) => ({ node, coordinate: deviceCoordinate(node, false) }))
+    .filter(({ coordinate }) => validCoordinate(coordinate.latitude, coordinate.longitude));
+  const locatedNodePoints = locatedNodes.map(({ node, coordinate }) => ({
+    id: node.node_id,
+    code: node.node_code,
+    gatewayCode: node.gateway_code,
+    plotCode: node.plot_code,
+    model: node.mcu_model,
+    status: node.node_status,
+    connectionState: connectionState(node.node_status),
+    lastSeenAt: node.node_last_seen_at,
+    sensorCodes: [...new Set(data.devices.filter((item) => item.node_id === node.node_id && item.sensor_code).map((item) => item.sensor_code))].join(', '),
+    coordinateSource: coordinate.source,
+    latitude: Number(coordinate.latitude),
+    longitude: Number(coordinate.longitude),
+  }));
+  state.deviceMapPoints = { gateways, nodes: locatedNodePoints };
   const rows = data.devices.map((device) => {
-    const latitude = device.node_latitude ?? device.gateway_latitude;
-    const longitude = device.node_longitude ?? device.gateway_longitude;
+    const coordinate = deviceCoordinate(device);
+    const latitude = coordinate.latitude;
+    const longitude = coordinate.longitude;
     const location = latitude != null && longitude != null
       ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}" target="_blank" rel="noopener noreferrer">${numberText(latitude, 6)}, ${numberText(longitude, 6)}</a>`
       : '—';
@@ -320,10 +430,11 @@ async function renderDevices() {
     <div class="page-header"><div><h1>Bản đồ thiết bị</h1><p class="muted">${nodes.length} node · ${data.count} bản ghi thiết bị</p></div>
       <div class="page-actions"><button class="btn" data-action="refresh-page">Làm mới</button></div></div>
     <article class="card">
-      <div class="card-head"><div><h2>Vị trí node tương đối</h2><p class="small muted">Vị trí dựa trên tọa độ GPS đã lưu; chọn một điểm để mở vị trí trên OpenStreetMap.</p></div></div>
-      ${locatedNodes.length
-        ? `<div class="iot-map">${markers}</div>`
-        : '<div class="empty muted">Chưa có node nào được gán tọa độ GPS.</div>'}
+      <div class="card-head"><div><h2>Vị trí gateway và node</h2><p class="small muted">Node dùng GPS riêng; nếu chưa có, dùng tọa độ ô thí nghiệm làm vị trí đại diện.</p></div></div>
+      ${gateways.length || locatedNodePoints.length
+        ? `<div id="devices-map" class="iot-map" role="application" aria-label="Bản đồ gateway và node"></div>
+          <div class="map-legend"><span><i class="map-legend-marker gateway-legend">G</i> Gateway (${gateways.length})</span><span><i class="map-legend-marker node-legend">N</i> Node (${locatedNodePoints.length})</span><span><i class="map-legend-status status-online"></i> Đang kết nối</span><span><i class="map-legend-status status-offline"></i> Mất kết nối</span><span><i class="map-legend-status status-unknown"></i> Chưa xác định</span></div>`
+        : '<div class="empty muted">Chưa có gateway hoặc node nào được gán tọa độ GPS hợp lệ.</div>'}
     </article>
     <article class="card"><div class="card-head"><h2>Gateway, node và cảm biến</h2></div>
       <div class="table-wrap"><table class="table"><thead><tr>
@@ -332,10 +443,48 @@ async function renderDevices() {
     </article>`;
 }
 
+function chartSvg(readings, series) {
+  const ordered = [...readings].sort((a, b) => new Date(a.measured_at) - new Date(b.measured_at));
+  const width = 760;
+  const height = 210;
+  const pad = { top: 24, right: 18, bottom: 30, left: 42 };
+  const values = series.flatMap((item) => ordered.map((reading) => Number(reading[item.key])))
+    .filter((value) => Number.isFinite(value));
+  if (!values.length) return '<div class="empty muted">Chưa có dữ liệu hợp lệ để vẽ biểu đồ.</div>';
+  let min = Math.min(...values);
+  let max = Math.max(...values);
+  if (min === max) { min -= 1; max += 1; }
+  const x = (index) => pad.left + (ordered.length === 1 ? 0 : index * (width - pad.left - pad.right) / (ordered.length - 1));
+  const y = (value) => height - pad.bottom - (value - min) * (height - pad.top - pad.bottom) / (max - min);
+  const paths = series.map((item) => {
+    const points = ordered.map((reading, index) => {
+      const value = Number(reading[item.key]);
+      return Number.isFinite(value) ? `${x(index).toFixed(1)},${y(value).toFixed(1)}` : null;
+    }).filter(Boolean);
+    return points.length ? `<polyline points="${points.join(' ')}" fill="none" stroke="${item.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : '';
+  }).join('');
+  const grid = [0, .5, 1].map((ratio) => {
+    const value = max - (max - min) * ratio;
+    const lineY = y(value);
+    return `<line x1="${pad.left}" x2="${width - pad.right}" y1="${lineY}" y2="${lineY}" class="chart-grid"/><text x="${pad.left - 8}" y="${lineY + 4}" text-anchor="end" class="chart-axis">${numberText(value)}</text>`;
+  }).join('');
+  const first = ordered[0]?.measured_at;
+  const last = ordered[ordered.length - 1]?.measured_at;
+  const legend = series.map((item) => `<span><i style="background:${item.color}"></i>${escapeHtml(item.label)}</span>`).join('');
+  return `<div class="timeseries-chart"><div class="chart-legend">${legend}</div><svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(series.map((item) => item.label).join(', '))} theo thời gian">${grid}${paths}<text x="${pad.left}" y="${height - 7}" class="chart-axis">${escapeHtml(dateText(first))}</text><text x="${width - pad.right}" y="${height - 7}" text-anchor="end" class="chart-axis">${escapeHtml(dateText(last))}</text></svg></div>`;
+}
+
+function rawPayloadText(payload) {
+  if (payload == null) return 'Không có payload thô';
+  try { return JSON.stringify(payload, null, 2); } catch { return String(payload); }
+}
+
 async function renderMonitoring() {
   const filters = state.readingFilters;
   const query = new URLSearchParams({ limit: filters.limit || '100' });
+  if (filters.node_id) query.set('node_id', filters.node_id);
   if (filters.sensor_id) query.set('sensor_id', filters.sensor_id);
+  if (filters.plot_id) query.set('plot_id', filters.plot_id);
   if (filters.from) query.set('from', new Date(filters.from).toISOString());
   if (filters.to) query.set('to', new Date(filters.to).toISOString());
   const [{ data: devices }, { data: result }] = await Promise.all([
@@ -345,26 +494,40 @@ async function renderMonitoring() {
     .filter((device) => device.sensor_id)
     .map((device) => [device.sensor_id, device])).values()];
   const sensorNames = new Map(sensors.map((sensor) => [sensor.sensor_id, sensor.sensor_code]));
+  const plots = [...new Map(devices.devices.filter((device) => device.plot_id)
+    .map((device) => [device.plot_id, device.plot_code])).entries()];
   const options = sensors.map((sensor) => `<option value="${escapeHtml(sensor.sensor_id)}" ${sensor.sensor_id === filters.sensor_id ? 'selected' : ''}>
     ${escapeHtml(sensor.sensor_code)} · ${escapeHtml(sensor.node_code || 'Chưa có node')} · ${escapeHtml(sensor.plot_code || 'Chưa gán ô')}
   </option>`).join('');
+  const plotOptions = plots.map(([id, code]) => `<option value="${escapeHtml(id)}" ${id === filters.plot_id ? 'selected' : ''}>${escapeHtml(code)}</option>`).join('');
   const readings = result.readings || [];
   const suspectCount = readings.filter((reading) => ['SUSPECT', 'INVALID'].includes(reading.quality_status)).length;
   const calibratedCount = readings.filter((reading) => reading.calibration_applied).length;
+  const validCount = readings.filter((reading) => reading.quality_status === 'VALID').length;
   const rows = readings.map((reading) => `<tr>
     <td>${dateText(reading.measured_at)}</td><td>${escapeHtml(sensorNames.get(reading.sensor_id) || reading.sensor_id)}</td>
     <td>${numberText(reading.ph)} / ${numberText(reading.ec, 3)}</td>
     <td>${numberText(reading.soil_moisture)}% / ${numberText(reading.soil_temperature)}°C</td>
     <td>${numberText(reading.n)} / ${numberText(reading.p)} / ${numberText(reading.k)}</td>
     <td><span class="badge ${reading.quality_status === 'VALID' ? 'badge-ok' : reading.quality_status === 'INVALID' ? 'badge-bad' : 'badge-warn'}">${escapeHtml(reading.quality_status || 'RAW')}</span>
-      ${(reading.quality_flags || []).map((flag) => `<span class="badge">${escapeHtml(flag)}</span>`).join('')}</td>
+      ${(reading.quality_flags || []).map((flag) => `<span class="badge">${escapeHtml(flag)}</span>`).join('')}<div class="small muted">Timestamp: ${reading.timestamp_valid ? 'hợp lệ' : 'cần kiểm tra'}</div></td>
     <td>${reading.calibration_applied ? 'Có' : 'Không'}</td>
+    <td><details class="raw-reading"><summary>Xem raw</summary><pre>${escapeHtml(rawPayloadText(reading.raw_payload))}</pre></details></td>
   </tr>`).join('');
+  const selectedNode = filters.node_id
+    ? devices.devices.find((device) => device.node_id === filters.node_id)?.node_code
+    : '';
+  const emptyMessage = filters.node_id ? 'Chưa có dữ liệu cho node này' : 'Không có số đo phù hợp.';
+  const selectedPlot = filters.plot_id ? plots.find(([id]) => id === filters.plot_id)?.[1] : '';
   return `<div id="notice" hidden></div>
-    <div class="page-header"><div><h1>Giám sát cảm biến</h1><p class="muted">Dữ liệu đo gần nhất theo bộ lọc thời gian và cảm biến.</p></div></div>
+    <div class="page-header"><div><h1>Giám sát cảm biến</h1><p class="muted">Theo dõi dữ liệu đã làm sạch, payload thô và cờ kiểm soát chất lượng theo thời gian.</p></div></div>
+    ${selectedNode ? `<div class="alert alert-ok">Đang xem dữ liệu của node <strong>${escapeHtml(selectedNode)}</strong>.</div>` : ''}
+    ${selectedPlot ? `<div class="alert alert-ok">Đang lọc theo ô <strong>${escapeHtml(selectedPlot)}</strong>.</div>` : ''}
     <form id="reading-filter" class="toolbar card">
+      <input type="hidden" name="node_id" value="${escapeHtml(filters.node_id)}">
       <label class="field grow"><span class="field-label">Cảm biến</span><select name="sensor_id">
         <option value="">Tất cả cảm biến</option>${options}</select></label>
+      <label class="field"><span class="field-label">Ô thí nghiệm</span><select name="plot_id"><option value="">Tất cả ô</option>${plotOptions}</select></label>
       <label class="field"><span class="field-label">Từ thời điểm</span><input name="from" type="datetime-local" value="${escapeHtml(filters.from)}"></label>
       <label class="field"><span class="field-label">Đến thời điểm</span><input name="to" type="datetime-local" value="${escapeHtml(filters.to)}"></label>
       <label class="field"><span class="field-label">Số bản ghi</span><input name="limit" type="number" min="1" max="500" value="${escapeHtml(filters.limit)}"></label>
@@ -373,11 +536,19 @@ async function renderMonitoring() {
     <div class="grid-3">
       <article class="stat"><div class="stat-label">Số bản ghi</div><div class="stat-value">${readings.length}</div></article>
       <article class="stat ${suspectCount ? 'stat-warn' : 'stat-ok'}"><div class="stat-label">Nghi ngờ / không hợp lệ</div><div class="stat-value">${suspectCount}</div></article>
-      <article class="stat"><div class="stat-label">Đã áp dụng hiệu chuẩn</div><div class="stat-value">${calibratedCount}</div></article>
+      <article class="stat"><div class="stat-label">Hợp lệ / đã hiệu chuẩn</div><div class="stat-value">${validCount} <span class="stat-unit">/ ${calibratedCount}</span></div></article>
     </div>
+    <article class="card"><div class="card-head"><div><h2>Biểu đồ theo thời gian</h2><p class="small muted">Giá trị dùng để vẽ là các trường đã làm sạch trong sensor reading.</p></div></div>
+      <div class="monitor-chart-grid">
+        <section><h3>pH</h3>${chartSvg(readings, [{ key: 'ph', label: 'pH', color: '#2563a6' }])}</section>
+        <section><h3>EC</h3>${chartSvg(readings, [{ key: 'ec', label: 'EC', color: '#1f7a4d' }])}</section>
+        <section><h3>Độ ẩm</h3>${chartSvg(readings, [{ key: 'soil_moisture', label: 'Độ ẩm (%)', color: '#0f766e' }])}</section>
+        <section><h3>N / P / K</h3>${chartSvg(readings, [{ key: 'n', label: 'N', color: '#b45309' }, { key: 'p', label: 'P', color: '#7c3aed' }, { key: 'k', label: 'K', color: '#dc2626' }])}</section>
+      </div>
+    </article>
     <article class="card"><div class="table-wrap"><table class="table"><thead><tr>
-      <th>Thời điểm đo</th><th>Sensor ID</th><th>pH / EC</th><th>Độ ẩm / nhiệt độ</th><th>N / P / K</th><th>Chất lượng</th><th>Hiệu chuẩn</th>
-    </tr></thead><tbody>${rows || '<tr><td class="empty" colspan="7">Không có số đo phù hợp.</td></tr>'}</tbody></table></div></article>`;
+      <th>Thời điểm đo</th><th>Sensor ID</th><th>Đã làm sạch: pH / EC</th><th>Đã làm sạch: ẩm / nhiệt độ</th><th>Đã làm sạch: N / P / K</th><th>Cờ QC</th><th>Hiệu chuẩn</th><th>Dữ liệu thô</th>
+    </tr></thead><tbody>${rows || `<tr><td class="empty" colspan="8">${emptyMessage}</td></tr>`}</tbody></table></div></article>`;
 }
 
 async function renderUsers() {
@@ -603,7 +774,13 @@ root.addEventListener('click', async (event) => {
       state.generatedKey = null;
       await navigate('api-keys');
     } else if (action === 'monitor-sensor') {
+      state.readingFilters.node_id = '';
       state.readingFilters.sensor_id = button.dataset.id;
+      history.pushState(null, '', '#monitoring');
+      await navigate('monitoring');
+    } else if (action === 'monitor-node') {
+      state.readingFilters.node_id = button.dataset.nodeId;
+      state.readingFilters.sensor_id = '';
       history.pushState(null, '', '#monitoring');
       await navigate('monitoring');
     } else if (action.startsWith('tv3-')) {
@@ -643,7 +820,9 @@ root.addEventListener('submit', async (event) => {
     } else if (form.id === 'reading-filter') {
       const input = formValues(form);
       state.readingFilters = {
+        node_id: input.node_id || '',
         sensor_id: input.sensor_id || '',
+        plot_id: input.plot_id || '',
         from: input.from || '',
         to: input.to || '',
         limit: input.limit || '100',

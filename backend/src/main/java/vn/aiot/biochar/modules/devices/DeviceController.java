@@ -42,12 +42,13 @@ public class DeviceController {
     @GetMapping("/readings")
     @PreAuthorize("hasAuthority('iot.read')")
     public ApiResponse<ReadingList> listReadings(
+            @RequestParam(required = false) UUID node_id,
             @RequestParam(required = false) UUID sensor_id,
             @RequestParam(required = false) UUID plot_id,
             @RequestParam(required = false) OffsetDateTime from,
             @RequestParam(required = false) OffsetDateTime to,
             @RequestParam(defaultValue = "100") int limit) {
-        List<Map<String, Object>> readings = deviceService.listReadings(sensor_id, plot_id, from, to, limit);
+        List<Map<String, Object>> readings = deviceService.listReadings(node_id, sensor_id, plot_id, from, to, limit);
         return ApiResponse.of(new ReadingList(readings.size(), readings));
     }
 

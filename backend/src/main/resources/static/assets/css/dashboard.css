@@ -88,33 +88,106 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 .tv5-chart-detail h3 { margin: 0; font-size: .95rem; }
 .tv5-chart-detail .table { font-size: .85rem; }
 .iot-map {
-  position: relative;
-  min-height: 320px;
+  min-height: 420px;
   overflow: hidden;
   border: 1px solid #dfe9e2;
   border-radius: 12px;
-  background-color: #f7fbf8;
-  background-image: linear-gradient(#e7efe9 1px, transparent 1px), linear-gradient(90deg, #e7efe9 1px, transparent 1px);
-  background-size: 40px 40px;
 }
-.iot-map-marker {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  max-width: 120px;
-  overflow: hidden;
-  padding: 5px 9px;
-  border: 2px solid #fff;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: 0 2px 8px #183d2870;
+
+.leaflet-device-icon {
+  border: 0;
   color: #fff;
-  font-size: .76rem;
   font-weight: 700;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
 }
-.iot-map-marker:hover { background: var(--primary-dark); color: #fff; }
+.leaflet-device-icon span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+  line-height: 24px;
+}
+.leaflet-device-icon span b { transform: rotate(45deg); }
+.gateway-icon span { background: #1f7a4d; }
+.node-icon span { background: #2563a6; }
+.device-status-dot {
+  position: absolute;
+  top: -3px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  transform: none;
+}
+.status-online .device-status-dot { background: #35b86b; }
+.status-offline .device-status-dot { background: #e04444; }
+.status-unknown .device-status-dot { background: #f0a51a; }
+.map-popup { min-width: 220px; line-height: 1.45; }
+.map-popup-status { margin: 6px 0 8px; }
+.map-popup dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0 0 10px; font-size: .85rem; }
+.map-popup dt { color: var(--muted); }
+.map-popup dd { margin: 0; font-weight: 600; }
+.connection-status { display: inline-flex; align-items: center; gap: 5px; font-size: .82rem; font-weight: 600; }
+.connection-status i, .map-legend-status { display: inline-block; width: .65rem; height: .65rem; border-radius: 50%; }
+.connection-online i, .map-legend-status.status-online { background: #1f7a4d; }
+.connection-offline i, .map-legend-status.status-offline { background: #c2413b; }
+.connection-unknown i, .map-legend-status.status-unknown { background: #b7791f; }
+.map-legend-status { margin: 0 .35rem 0 .5rem; vertical-align: middle; }
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: .75rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.map-legend-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: .35rem;
+  border-radius: 50%;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+}
+.gateway-legend { background: #1f7a4d; }
+.node-legend { background: #2563a6; }
+.monitor-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.monitor-chart-grid section {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e7eee9;
+  border-radius: 12px;
+  background: #fbfdfb;
+}
+.monitor-chart-grid h3 { margin: 0 0 8px; font-size: .95rem; }
+.timeseries-chart { min-width: 0; }
+.timeseries-chart svg { display: block; width: 100%; height: auto; }
+.chart-grid { stroke: #dfe9e2; stroke-width: 1; }
+.chart-axis { fill: #728178; font-size: 10px; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 6px; color: var(--muted); font-size: .8rem; }
+.chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.chart-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.raw-reading { max-width: 260px; }
+.raw-reading summary { cursor: pointer; color: var(--primary-dark); font-size: .8rem; }
+.raw-reading pre { max-height: 180px; overflow: auto; padding: 8px; border-radius: 6px; background: #15231b; color: #e7f4eb; font-size: .75rem; white-space: pre-wrap; }
+@media (max-width: 900px) {
+  .monitor-chart-grid { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 1050px) {
   .tv5-chart-layout.has-selection { grid-template-columns: minmax(0, 1fr); }
 }

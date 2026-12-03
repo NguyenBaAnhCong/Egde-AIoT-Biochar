@@ -20,7 +20,7 @@ class DeviceServiceTest {
 
         AppException exception = assertThrows(
                 AppException.class,
-                () -> service.listReadings(null, null, null, null, 501));
+                () -> service.listReadings(null, null, null, null, null, 501));
 
         assertEquals(400, exception.status());
         verifyNoInteractions(deviceDao);
@@ -35,7 +35,7 @@ class DeviceServiceTest {
 
         AppException exception = assertThrows(
                 AppException.class,
-                () -> service.listReadings(UUID.randomUUID(), null, from, to, 100));
+                () -> service.listReadings(null, UUID.randomUUID(), null, from, to, 100));
 
         assertEquals(400, exception.status());
         verifyNoInteractions(deviceDao);
