@@ -16,9 +16,9 @@ const state = {
 };
 
 export const tv5Pages = [
-  { id: 'tv5-sqi', title: 'Sức khỏe đất · SQI', permission: 'sqi.read', group: 'Quyết định', icon: '◉' },
-  { id: 'tv5-alerts', title: 'Cảnh báo & quyết định', permission: 'alert.read', group: 'Quyết định', icon: '⚑' },
-  { id: 'tv5-reports', title: 'Báo cáo', permission: 'reporting.read', group: 'Quyết định', icon: '▤' },
+  { id: 'tv5-sqi', title: 'Sức khỏe đất · SQI', permission: 'sqi.read', group: 'Dữ liệu & AI', icon: '◉' },
+  { id: 'tv5-alerts', title: 'Cảnh báo & quyết định', permission: 'alert.read', group: 'Vận hành', icon: '⚑' },
+  { id: 'tv5-reports', title: 'Báo cáo', permission: 'reporting.read', group: 'Vận hành', icon: '▤' },
 ];
 
 const html = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({

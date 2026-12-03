@@ -35,7 +35,9 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 import vn.aiot.biochar.common.db.UserTransactionService;
 import vn.aiot.biochar.common.exception.AppException;
-import vn.aiot.biochar.dao.Tv5Dao;
+import vn.aiot.biochar.dao.ITv5ReportDao;
+import vn.aiot.biochar.dto.request.Tv5ReportRequest;
+import vn.aiot.biochar.dto.response.Tv5ReportCreated;
 
 @Service
 public class Tv5ReportService {
@@ -69,14 +71,14 @@ public class Tv5ReportService {
             "PDF", "application/pdf",
             "XLSX", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
-    private final Tv5Dao tv5Dao;
+    private final ITv5ReportDao tv5Dao;
     private final UserTransactionService transactions;
     private final JsonMapper jsonMapper;
     private final Path reportDirectory;
     private final Path pdfFontPath;
 
     public Tv5ReportService(
-            Tv5Dao tv5Dao,
+            ITv5ReportDao tv5Dao,
             UserTransactionService transactions,
             JsonMapper jsonMapper,
             @Value("${tv5.report-dir:./.tv5-reports}") String reportDirectory,
@@ -110,17 +112,17 @@ public class Tv5ReportService {
         return tv5Dao.reportKpis();
     }
 
-    public Map<String, Object> create(UUID actorId, Map<String, Object> body) {
-        String type = requiredText(body.get("type"), "type").toUpperCase(Locale.ROOT);
-        String format = requiredText(body.get("format"), "format").toUpperCase(Locale.ROOT);
+    public Tv5ReportCreated create(UUID actorId, Tv5ReportRequest body) {
+        String type = requiredText(body.type(), "type").toUpperCase(Locale.ROOT);
+        String format = requiredText(body.format(), "format").toUpperCase(Locale.ROOT);
         if (!TITLES.containsKey(type) || !MIME_TYPES.containsKey(format)) {
             throw AppException.badRequest("Loại hoặc định dạng báo cáo không được hỗ trợ.");
         }
-        UUID experimentId = requiredUuid(body.get("experiment"), "experiment");
-        UUID treatmentId = optionalUuid(body.get("treatment"), "treatment");
-        UUID seasonId = optionalUuid(body.get("season"), "season");
-        LocalDate from = optionalDate(body.get("from"), "from");
-        LocalDate to = optionalDate(body.get("to"), "to");
+        UUID experimentId = requiredUuid(body.experiment(), "experiment");
+        UUID treatmentId = optionalUuid(body.treatment(), "treatment");
+        UUID seasonId = optionalUuid(body.season(), "season");
+        LocalDate from = optionalDate(body.from(), "from");
+        LocalDate to = optionalDate(body.to(), "to");
         if (from != null && to != null && from.isAfter(to)) {
             throw AppException.badRequest("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
         }
@@ -160,7 +162,7 @@ public class Tv5ReportService {
             Files.write(output, content);
             transactions.execute(actorId, "Lưu tệp báo cáo TV5", () -> tv5Dao.updateReportStatus(
                     reportId, "READY", "/api/v1/tv5/reports/" + reportId + "/file", null));
-            return Map.of("report_id", reportId, "status", "READY");
+            return new Tv5ReportCreated(reportId, "READY");
         } catch (IOException | RuntimeException exception) {
             LOGGER.error("TV5 report generation failed for {}", reportId, exception);
             try {
@@ -318,11 +320,11 @@ public class Tv5ReportService {
         }
         float height = pdfRowHeight(values, font, fontSize, columnWidth);
         if (header) {
-            stream.setNonStrokingColor(225, 239, 229);
+            stream.setNonStrokingColor(225 / 255f, 239 / 255f, 229 / 255f);
             stream.addRect(x, y - height, columnWidth * values.size(), height);
             stream.fill();
         }
-        stream.setStrokingColor(219, 229, 220);
+        stream.setStrokingColor(219 / 255f, 229 / 255f, 220 / 255f);
         stream.moveTo(x, y - height);
         stream.lineTo(x + columnWidth * values.size(), y - height);
         stream.stroke();
@@ -332,7 +334,7 @@ public class Tv5ReportService {
                 float textY = y - 12 - line * (fontSize + 3);
                 stream.beginText();
                 stream.setFont(font, fontSize);
-                stream.setNonStrokingColor(34, 53, 43);
+                stream.setNonStrokingColor(34 / 255f, 53 / 255f, 43 / 255f);
                 stream.setTextMatrix(Matrix.getTranslateInstance(x + i * columnWidth + 4, textY));
                 stream.showText(pdfSafe(cell.get(line), font));
                 stream.endText();
@@ -356,7 +358,7 @@ public class Tv5ReportService {
         for (String line : lines) {
             stream.beginText();
             stream.setFont(font, size);
-            stream.setNonStrokingColor(34, 53, 43);
+            stream.setNonStrokingColor(34 / 255f, 53 / 255f, 43 / 255f);
             stream.setTextMatrix(Matrix.getTranslateInstance(x, y));
             stream.showText(pdfSafe(line, font));
             stream.endText();

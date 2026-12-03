@@ -27,7 +27,7 @@ const dateText = (value) => value ? new Date(value).toLocaleString('vi-VN') : '�
 const numberText = (value, digits = 2) => value == null ? '—' : Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });
 
 const pages = [
-  { id: 'dashboard', title: 'Tổng quan', permission: 'reporting.read', group: 'Vận hành', icon: '◫' },
+  { id: 'dashboard', title: 'Tổng quan', permission: 'reporting.read', group: 'Tổng quan', icon: '◫' },
   { id: 'devices', title: 'Bản đồ thiết bị', permission: 'iot.read', group: 'IoT', icon: '⌖' },
   { id: 'monitoring', title: 'Giám sát cảm biến', permission: 'iot.read', group: 'IoT', icon: '⌁' },
   ...tv3Pages,

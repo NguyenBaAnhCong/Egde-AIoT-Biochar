@@ -17,7 +17,10 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import vn.aiot.biochar.common.db.UserTransactionService;
 import vn.aiot.biochar.common.exception.AppException;
-import vn.aiot.biochar.dao.Tv5Dao;
+import vn.aiot.biochar.dao.ITv5SqiDao;
+import vn.aiot.biochar.dto.request.Tv5CalculateSqiRequest;
+import vn.aiot.biochar.dto.request.Tv5SqiDefinitionRequest;
+import vn.aiot.biochar.dto.response.Tv5SqiDefinitionCreated;
 
 @Service
 public class Tv5SqiService {
@@ -27,10 +30,10 @@ public class Tv5SqiService {
             Set.of("MORE_IS_BETTER", "LESS_IS_BETTER", "OPTIMUM");
     private static final Set<String> HEALTH_CLASSES = Set.of("VERY_GOOD", "GOOD", "FAIR", "POOR");
 
-    private final Tv5Dao tv5Dao;
+    private final ITv5SqiDao tv5Dao;
     private final UserTransactionService transactions;
 
-    public Tv5SqiService(Tv5Dao tv5Dao, UserTransactionService transactions) {
+    public Tv5SqiService(ITv5SqiDao tv5Dao, UserTransactionService transactions) {
         this.tv5Dao = tv5Dao;
         this.transactions = transactions;
     }
@@ -91,19 +94,19 @@ public class Tv5SqiService {
         return tv5Dao.sqiComparison(parseUuid(definitionId, "definitionId"));
     }
 
-    public Map<String, Object> createDefinition(UUID actorId, Map<String, Object> body) {
-        String code = requiredText(body.get("code"), "code", 32);
+    public Tv5SqiDefinitionCreated createDefinition(UUID actorId, Tv5SqiDefinitionRequest body) {
+        String code = requiredText(body.code(), "code", 32);
         if (!code.matches("[A-Za-z0-9._-]{1,32}")) {
             throw AppException.badRequest("Mã phiên bản SQI chỉ được gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.");
         }
-        String name = requiredText(body.get("name"), "name", 255);
-        BigDecimal coverage = requiredDecimal(body.get("coverage"), "coverage");
+        String name = requiredText(body.name(), "name", 255);
+        BigDecimal coverage = requiredDecimal(body.coverage(), "coverage");
         if (coverage.compareTo(BigDecimal.ZERO) < 0 || coverage.compareTo(BigDecimal.valueOf(100)) > 0) {
             throw AppException.badRequest("Độ phủ tối thiểu phải nằm trong khoảng 0–100%.");
         }
-        String description = optionalText(body.get("description"), "description", 2000);
-        List<IndicatorInput> indicators = indicatorInputs(body.get("indicators"));
-        List<ClassInput> classes = classInputs(body.get("classes"));
+        String description = optionalText(body.description(), "description", 2000);
+        List<IndicatorInput> indicators = indicatorInputs(body.indicators());
+        List<ClassInput> classes = classInputs(body.classes());
         validateClasses(classes);
         Set<String> knownClasses = new HashSet<>();
         tv5Dao.soilHealthLabels().forEach(label -> knownClasses.add(String.valueOf(label.get("code"))));
@@ -125,7 +128,7 @@ public class Tv5SqiService {
                 }
                 return created;
             });
-            return Map.of("definition_id", definitionId);
+            return new Tv5SqiDefinitionCreated(definitionId);
         } catch (DuplicateKeyException exception) {
             throw AppException.conflict("Mã phiên bản SQI đã tồn tại.");
         }
@@ -152,10 +155,10 @@ public class Tv5SqiService {
     }
 
     public Map<String, Object> calculate(
-            UUID actorId, Map<String, Object> body, boolean canWriteDataset) {
-        UUID definitionId = parseUuid(String.valueOf(body.get("definition")), "definition");
-        UUID datasetId = parseUuid(String.valueOf(body.get("dataset")), "dataset");
-        boolean label = body.get("label") == null ? false : requiredBoolean(body.get("label"), "label");
+            UUID actorId, Tv5CalculateSqiRequest body, boolean canWriteDataset) {
+        UUID definitionId = parseUuid(String.valueOf(body.definition()), "definition");
+        UUID datasetId = parseUuid(String.valueOf(body.dataset()), "dataset");
+        boolean label = body.label() != null && !body.label().isNull() && requiredBoolean(body.label(), "label");
         return calculate(actorId, definitionId, datasetId, label, canWriteDataset);
     }
 
@@ -211,21 +214,21 @@ public class Tv5SqiService {
         return result;
     }
 
-    private static List<IndicatorInput> indicatorInputs(Object value) {
-        List<Map<String, Object>> rows = objectRows(value, "indicators", 1, 50);
+    private static List<IndicatorInput> indicatorInputs(List<Tv5SqiDefinitionRequest.Indicator> rows) {
+        requireRows(rows, "indicators", 50);
         List<IndicatorInput> result = new ArrayList<>();
         Set<String> codes = new HashSet<>();
-        for (Map<String, Object> row : rows) {
-            String parameter = requiredText(row.get("parameter_code"), "parameter_code", 32)
+        for (var row : rows) {
+            String parameter = requiredText(row.parameterCode(), "parameter_code", 32)
                     .toUpperCase(Locale.ROOT);
-            String source = requiredText(row.get("source"), "source", 8).toUpperCase(Locale.ROOT);
-            String function = requiredText(row.get("scoring_function"), "scoring_function", 32)
+            String source = requiredText(row.source(), "source", 8).toUpperCase(Locale.ROOT);
+            String function = requiredText(row.scoringFunction(), "scoring_function", 32)
                     .toUpperCase(Locale.ROOT);
-            BigDecimal lower = requiredDecimal(row.get("lower_limit"), "lower_limit");
-            BigDecimal upper = requiredDecimal(row.get("upper_limit"), "upper_limit");
-            BigDecimal weight = requiredDecimal(row.get("weight"), "weight");
-            BigDecimal optimumLow = optionalDecimal(row.get("optimum_low"), "optimum_low");
-            BigDecimal optimumHigh = optionalDecimal(row.get("optimum_high"), "optimum_high");
+            BigDecimal lower = requiredDecimal(row.lowerLimit(), "lower_limit");
+            BigDecimal upper = requiredDecimal(row.upperLimit(), "upper_limit");
+            BigDecimal weight = requiredDecimal(row.weight(), "weight");
+            BigDecimal optimumLow = optionalDecimal(row.optimumLow(), "optimum_low");
+            BigDecimal optimumHigh = optionalDecimal(row.optimumHigh(), "optimum_high");
             if (!SOURCES.contains(source) || !FUNCTIONS.contains(function)
                     || lower.compareTo(upper) >= 0
                     || weight.compareTo(BigDecimal.valueOf(0.0001)) < 0
@@ -248,14 +251,14 @@ public class Tv5SqiService {
         return result;
     }
 
-    private static List<ClassInput> classInputs(Object value) {
-        List<Map<String, Object>> rows = objectRows(value, "classes", 1, 20);
+    private static List<ClassInput> classInputs(List<Tv5SqiDefinitionRequest.ScoreClass> rows) {
+        requireRows(rows, "classes", 20);
         List<ClassInput> result = new ArrayList<>();
         Set<String> codes = new HashSet<>();
-        for (Map<String, Object> row : rows) {
-            String code = requiredText(row.get("class_code"), "class_code", 32).toUpperCase(Locale.ROOT);
-            BigDecimal min = requiredDecimal(row.get("min_value"), "min_value");
-            BigDecimal max = requiredDecimal(row.get("max_value"), "max_value");
+        for (var row : rows) {
+            String code = requiredText(row.classCode(), "class_code", 32).toUpperCase(Locale.ROOT);
+            BigDecimal min = requiredDecimal(row.minValue(), "min_value");
+            BigDecimal max = requiredDecimal(row.maxValue(), "max_value");
             if (!HEALTH_CLASSES.contains(code) || !codes.add(code)
                     || min.compareTo(BigDecimal.ZERO) < 0
                     || max.compareTo(BigDecimal.valueOf(1.0001)) > 0
@@ -280,24 +283,13 @@ public class Tv5SqiService {
         }
     }
 
-    private static List<Map<String, Object>> objectRows(Object value, String field, int min, int max) {
-        if (!(value instanceof List<?> values) || values.size() < min || values.size() > max) {
-            throw AppException.badRequest(field + " phải là danh sách có từ " + min + " đến " + max + " mục.");
+    private static void requireRows(List<?> rows, String field, int max) {
+        if (rows == null || rows.isEmpty() || rows.size() > max) {
+            throw AppException.badRequest(field + " phải là danh sách có từ 1 đến " + max + " mục.");
         }
-        List<Map<String, Object>> result = new ArrayList<>();
-        for (Object item : values) {
-            if (!(item instanceof Map<?, ?> map)) {
-                throw AppException.badRequest(field + " chứa mục không hợp lệ.");
-            }
-            Map<String, Object> row = new LinkedHashMap<>();
-            for (Map.Entry<?, ?> entry : map.entrySet()) {
-                if (entry.getKey() instanceof String key) {
-                    row.put(key, entry.getValue());
-                }
-            }
-            result.add(row);
+        if (rows.stream().anyMatch(java.util.Objects::isNull)) {
+            throw AppException.badRequest(field + " chứa mục không hợp lệ.");
         }
-        return result;
     }
 
     private static Map<UUID, List<Map<String, Object>>> groupById(
@@ -377,9 +369,9 @@ public class Tv5SqiService {
         throw AppException.badRequest(field + " phải là số.");
     }
 
-    private static boolean requiredBoolean(Object value, String field) {
-        if (value instanceof Boolean result) {
-            return result;
+    private static boolean requiredBoolean(tools.jackson.databind.JsonNode value, String field) {
+        if (value.isBoolean()) {
+            return value.asBoolean();
         }
         throw AppException.badRequest(field + " phải là true hoặc false.");
     }

@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.modules.auth.AppUser;
+import vn.aiot.biochar.dto.request.Tv5ReportRequest;
+import vn.aiot.biochar.dto.response.Tv5ReportCreated;
 
 @RestController
 @RequestMapping("/api/v1/tv5/reports")
@@ -55,9 +57,9 @@ public class Tv5ReportController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('reporting.write')")
-    public ApiResponse<Map<String, Object>> create(
+    public ApiResponse<Tv5ReportCreated> create(
             @AuthenticationPrincipal AppUser actor,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5ReportRequest body) {
         return ApiResponse.of(reportService.create(actor.id(), body));
     }
 
