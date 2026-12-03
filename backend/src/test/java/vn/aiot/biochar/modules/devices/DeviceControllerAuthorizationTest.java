@@ -28,7 +28,7 @@ class DeviceControllerAuthorizationTest {
     void setUp() {
         DeviceService deviceService = mock(DeviceService.class);
         when(deviceService.listDevices()).thenReturn(List.of());
-        when(deviceService.listReadings(null, null, null, null, 100)).thenReturn(List.of());
+        when(deviceService.listReadings(null, null, null, null, null, 100)).thenReturn(List.of());
         when(deviceService.listConfigs(any(UUID.class))).thenReturn(List.of());
 
         context = new AnnotationConfigApplicationContext();
@@ -50,7 +50,7 @@ class DeviceControllerAuthorizationTest {
         authenticate("SCOPE_iot.read");
 
         assertDoesNotThrow(controller::listDevices);
-        assertDoesNotThrow(() -> controller.listReadings(null, null, null, null, 100));
+        assertDoesNotThrow(() -> controller.listReadings(null, null, null, null, null, 100));
         assertDoesNotThrow(() -> controller.listConfigs(UUID.randomUUID()));
     }
 
