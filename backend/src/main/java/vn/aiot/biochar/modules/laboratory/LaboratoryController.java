@@ -83,21 +83,21 @@ public class LaboratoryController {
                 actor, action, request.ids(), request.reason()));
     }
 
-    @PostMapping("/results/{id}/verify")
+    @PostMapping("/results/{id:[0-9a-fA-F-]{36}}/verify")
     @PreAuthorize("hasAuthority('laboratory.write')")
     public ApiResponse<Map<String, Object>> verify(
             @AuthenticationPrincipal AppUser actor, @PathVariable String id) {
         return ApiResponse.of(laboratoryService.applyResultAction(actor, id, "verify", null));
     }
 
-    @PostMapping("/results/{id}/approve")
+    @PostMapping("/results/{id:[0-9a-fA-F-]{36}}/approve")
     @PreAuthorize("hasAuthority('laboratory.approve')")
     public ApiResponse<Map<String, Object>> approve(
             @AuthenticationPrincipal AppUser actor, @PathVariable String id) {
         return ApiResponse.of(laboratoryService.applyResultAction(actor, id, "approve", null));
     }
 
-    @PostMapping("/results/{id}/reject")
+    @PostMapping("/results/{id:[0-9a-fA-F-]{36}}/reject")
     @PreAuthorize("hasAuthority('laboratory.approve')")
     public ApiResponse<Map<String, Object>> reject(
             @AuthenticationPrincipal AppUser actor,

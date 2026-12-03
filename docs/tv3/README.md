@@ -1,8 +1,8 @@
 # TV3 — Farm, experiments, biochar and laboratory
 
 **Status:** TV3 Farm, Experiment, Biochar and Laboratory APIs are implemented, with vanilla-JavaScript
-screens integrated into the shared application. Database-backed endpoint behavior has not yet been
-verified against a running PostgreSQL instance.
+screens integrated into the shared application. The endpoints and the three screens (05, 06, 07) were
+exercised against a PostgreSQL 18 instance loaded from `database/init` and `database/seed`.
 
 ## Scope to migrate
 
@@ -51,6 +51,12 @@ and sensor-versus-lab comparison. The UI exposes all four TV3 domains, relation-
 experiment summaries, biochar trace views, laboratory workflow actions, Excel import/template
 download and sensor comparison with deviations above 15% highlighted.
 
-Focused service tests cover Farm, Experiment, Biochar and Laboratory validations. The complete
-backend test suite currently passes 32 tests. PostgreSQL integration and interactive browser checks
-remain to be run against the local application/database.
+Lab results are checked against `ref.parameters`: the unit must equal the parameter unit and the
+value must lie within `physical_min`..`physical_max`. Results can only be edited or deleted while
+`DRAFT`; the analyst cannot approve their own result; bulk actions are all-or-nothing. Excel import
+(sheet `KetQua`, headers such as `Mã mẫu (sample_code)`) reports errors per row and writes nothing
+unless every row is valid; `dry_run` defaults to true.
+
+Focused service tests cover Farm, Experiment, Biochar and Laboratory validations, and
+`LaboratoryControllerRoutingTest` guards the `/results/bulk/{action}` route against the single-result
+routes. The complete backend test suite passes (89 tests).

@@ -349,24 +349,24 @@ public class JdbcLaboratoryDao implements LaboratoryDao {
         }
         StringBuilder where = new StringBuilder();
         List<Object> values = new ArrayList<>();
-        addUuid(query, values, where, "plot_id", "plot_id");
-        addExact(query, values, where, "plot_code", "plot_code");
-        addExact(query, values, where, "parameter_code", "parameter_code");
-        addTimestampFilter(query, values, where, "from", "sampled_at", true);
-        addTimestampFilter(query, values, where, "to", "sampled_at", false);
-        String from = " FROM laboratory.v_sensor_vs_lab" + where;
+        addUuid(query, values, where, "plot_id", "v.plot_id");
+        addExact(query, values, where, "plot_code", "p.plot_code");
+        addExact(query, values, where, "parameter_code", "v.parameter_code");
+        addTimestampFilter(query, values, where, "from", "v.sampled_at", true);
+        addTimestampFilter(query, values, where, "to", "v.sampled_at", false);
+        String from = " FROM laboratory.v_sensor_vs_lab v JOIN farm.plots p ON p.plot_id = v.plot_id" + where;
         List<Map<String, Object>> rows = jdbcTemplate.query(
-                "SELECT *" + from + " ORDER BY sampled_at DESC, sample_code LIMIT 500",
+                "SELECT v.*, p.plot_code" + from + " ORDER BY v.sampled_at DESC, v.sample_code LIMIT 500",
                 this::mapRow,
                 values.toArray());
         List<Map<String, Object>> summary = jdbcTemplate.queryForList(
                 """
-                SELECT parameter_code, count(*) AS comparisons,
-                       count(sensor_value) AS sensor_matches,
-                       avg(diff_pct) AS average_diff_pct,
-                       avg(abs(diff_pct)) AS average_absolute_diff_pct,
-                       max(abs(diff_pct)) AS maximum_absolute_diff_pct
-                """ + from + " GROUP BY parameter_code ORDER BY parameter_code",
+                SELECT v.parameter_code, count(*) AS comparisons,
+                       count(v.sensor_value) AS sensor_matches,
+                       avg(v.diff_pct) AS average_diff_pct,
+                       avg(abs(v.diff_pct)) AS average_absolute_diff_pct,
+                       max(abs(v.diff_pct)) AS maximum_absolute_diff_pct
+                """ + from + " GROUP BY v.parameter_code ORDER BY v.parameter_code",
                 values.toArray());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("items", rows);
@@ -737,11 +737,21 @@ public class JdbcLaboratoryDao implements LaboratoryDao {
             throw AppException.conflict("Không thể nhập kết quả cho mẫu đã bị loại");
         }
         String parameterCode = String.valueOf(row.get("parameter_code"));
-        requireExists(
-                "SELECT 1 FROM ref.parameters WHERE parameter_code = ?",
-                parameterCode,
-                "Chỉ tiêu không tồn tại");
+        List<Map<String, Object>> parameters = jdbcTemplate.queryForList(
+                "SELECT unit, physical_min, physical_max FROM ref.parameters WHERE parameter_code = ?",
+                parameterCode);
+        if (parameters.isEmpty()) {
+            throw AppException.notFound("Chỉ tiêu không tồn tại");
+        }
+        Map<String, Object> parameter = parameters.getFirst();
         BigDecimal value = (BigDecimal) row.get("value");
+        BigDecimal physicalMin = (BigDecimal) parameter.get("physical_min");
+        BigDecimal physicalMax = (BigDecimal) parameter.get("physical_max");
+        if ((physicalMin != null && value.compareTo(physicalMin) < 0)
+                || (physicalMax != null && value.compareTo(physicalMax) > 0)) {
+            throw invalid("value", "Giá trị nằm ngoài khoảng vật lý cho phép của chỉ tiêu "
+                    + parameterCode + " (" + physicalMin + " đến " + physicalMax + ")");
+        }
         BigDecimal detectionLimit = null;
         UUID methodId = (UUID) row.get("method_id");
         if (methodId != null) {
@@ -762,6 +772,10 @@ public class JdbcLaboratoryDao implements LaboratoryDao {
         }
         if (row.get("unit") == null || String.valueOf(row.get("unit")).isBlank()) {
             throw invalid("unit", "Đơn vị bắt buộc nếu không chọn phương pháp");
+        }
+        String referenceUnit = String.valueOf(parameter.get("unit"));
+        if (!referenceUnit.equals(String.valueOf(row.get("unit")).trim())) {
+            throw invalid("unit", "Đơn vị phải là " + referenceUnit + " theo chỉ tiêu " + parameterCode);
         }
         int replicateNo = integerValue(row.get("replicate_no"), "replicate_no");
         if (replicateNo < 1 || replicateNo > Short.MAX_VALUE) {
@@ -800,7 +814,8 @@ public class JdbcLaboratoryDao implements LaboratoryDao {
         }
         validateCoordinate("latitude", (BigDecimal) row.get("latitude"), -90, 90);
         validateCoordinate("longitude", (BigDecimal) row.get("longitude"), -180, 180);
-        Integer compositeOf = integerValue(row.get("composite_of"), "composite_of");
+        Object compositeValue = row.get("composite_of");
+        Integer compositeOf = isBlank(compositeValue) ? null : integerValue(compositeValue, "composite_of");
         if (compositeOf != null && (compositeOf < 1 || compositeOf > Short.MAX_VALUE)) {
             throw invalid("composite_of", "Số mẫu gộp phải từ 1 đến 32767");
         }
