@@ -18,9 +18,10 @@ services:
       - ./database/init:/docker-entrypoint-initdb.d:ro
       - ./database/seed:/seed:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
+      start_period: 3m
       retries: 20
 
   backend:
@@ -45,6 +46,13 @@ services:
       APP_MIGRATIONS_ENABLED: ${APP_MIGRATIONS_ENABLED:-true}
       MIGRATIONS_DIR: /migrations
       TV5_REPORT_DIR: /app/reports
+      TV5_JOBS_ENABLED: ${TV5_JOBS_ENABLED:-false}
+      TV5_DATASET_ID: ${TV5_DATASET_ID:-}
+      TV5_ALERT_INTERVAL_MS: ${TV5_ALERT_INTERVAL_MS:-900000}
+      TV5_SQI_INTERVAL_MS: ${TV5_SQI_INTERVAL_MS:-86400000}
+      TV5_TELEGRAM_TOKEN: ${TV5_TELEGRAM_TOKEN:-}
+      TV5_TELEGRAM_CHAT: ${TV5_TELEGRAM_CHAT:-}
+      TV5_PDF_FONT: ${TV5_PDF_FONT:-}
     volumes:
       - ./database/migrations:/migrations:ro
       - tv5_reports:/app/reports
