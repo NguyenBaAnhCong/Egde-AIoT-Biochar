@@ -31,7 +31,7 @@ public class GatewayService {
             throw AppException.badRequest("raw phải có đủ các chỉ tiêu PH, EC, MOISTURE, SOIL_TEMP, N, P, K");
         }
 
-        Long readingId = transactions.execute(apiKey.ownerUserId(), "Gateway gửi số đo cảm biến",
+        Long readingId = transactions.executeAsGateway(apiKey.id(), "Gateway gửi số đo cảm biến",
                 () -> gatewayDao.ingest(request.sensorCode().trim(), request.measuredAt(),
                     request.sequenceNumber(), request.batteryVoltage(), request.rssiDbm(),
                     request.snrDb(), request.raw()));

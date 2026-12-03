@@ -19,7 +19,7 @@ public interface UserDao {
     void updateProfile(
         UUID id, String fullName, String email, boolean organizationIdPresent, UUID organizationId);
 
-    void setActive(UUID id, boolean active);
+    int delete(UUID id);
 
     int updatePassword(UUID id, String passwordHash);
 

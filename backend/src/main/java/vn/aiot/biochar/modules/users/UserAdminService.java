@@ -1,10 +1,12 @@
 package vn.aiot.biochar.modules.users;
 
+import java.sql.SQLException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -95,22 +97,31 @@ public class UserAdminService {
         return get(id);
     }
 
-    public UserView setActive(UUID actorId, UUID id, boolean active) {
-        transactions.execute(actorId, active ? "Mở khóa tài khoản" : "Khóa tài khoản", () -> {
-            lockUser(id);
-            if (!active) {
+    public void delete(UUID actorId, UUID id) {
+        try {
+            transactions.execute(actorId, "Xóa tài khoản", () -> {
+                lockUser(id);
                 if (actorId.equals(id)) {
-                    throw new AppException(400, "SELF_LOCKOUT", "Không thể tự khóa tài khoản của chính mình");
+                    throw new AppException(400, "SELF_DELETE", "Không thể tự xóa tài khoản của chính mình");
                 }
                 if (userDao.hasAdminRole(id) && userDao.countOtherActiveAdmins(id) == 0) {
                     throw lastAdmin();
                 }
+                if (userDao.delete(id) == 0) {
+                    throw AppException.notFound("Không tìm thấy người dùng");
+                }
+                return null;
+            });
+        } catch (DataIntegrityViolationException exception) {
+            if (!isForeignKeyViolation(exception)) {
+                throw exception;
             }
-            userDao.setActive(id, active);
-            return null;
-        });
+            throw new AppException(
+                    409,
+                    "USER_IN_USE",
+                    "Không thể xóa tài khoản vì đang được lịch sử hoặc dữ liệu nghiệp vụ tham chiếu");
+        }
         userContextService.invalidate(id);
-        return get(id);
     }
 
     public ResetPasswordResult resetPassword(UUID actorId, UUID id, String newPassword) {
@@ -157,6 +168,15 @@ public class UserAdminService {
 
     private AppException lastAdmin() {
         return new AppException(409, "LAST_ADMIN", "Phải còn ít nhất một quản trị viên (ADMIN) đang hoạt động");
+    }
+
+    private boolean isForeignKeyViolation(DataIntegrityViolationException exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && "23503".equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private AppException uniqueConflict(DuplicateKeyException exception) {

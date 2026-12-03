@@ -25,9 +25,9 @@ class Tv5ValidationTest {
         var report = json.readTree(json.writeValueAsString(new Tv5ReportCreated(id, "READY")));
         var definition = json.readTree(json.writeValueAsString(new Tv5SqiDefinitionCreated(id)));
 
-        assertEquals(id.toString(), report.path("report_id").asText());
-        assertEquals("READY", report.path("status").asText());
-        assertEquals(id.toString(), definition.path("definition_id").asText());
+        assertEquals(id.toString(), report.path("report_id").asString());
+        assertEquals("READY", report.path("status").asString());
+        assertEquals(id.toString(), definition.path("definition_id").asString());
     }
 
     @Test

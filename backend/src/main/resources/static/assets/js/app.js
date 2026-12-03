@@ -14,7 +14,13 @@ const state = {
   page: 'dashboard',
   roleId: null,
   userQuery: '',
+  userActive: '',
+  userRole: '',
+  userPage: 1,
+  editingUserId: null,
+  editingOrganizationId: null,
   generatedKey: null,
+  resetPassword: null,
   renderId: 0,
   deviceMapPoints: { gateways: [], nodes: [] },
   deviceMap: null,
@@ -37,6 +43,7 @@ const pages = [
   ...tv5Pages,
   ...tv6Pages,
   { id: 'users', title: 'Người dùng', permission: 'iam.read', group: 'Quản trị', icon: '♙' },
+  { id: 'organizations', title: 'Tổ chức', permission: 'iam.read', group: 'Quản trị', icon: '▣' },
   { id: 'roles', title: 'Vai trò & quyền', permission: 'iam.read', group: 'Quản trị', icon: '◇' },
   { id: 'api-keys', title: 'API keys', permission: 'iam.read', group: 'Quản trị', icon: '⌘' },
   { id: 'audit', title: 'Nhật ký', permission: 'audit.read', group: 'Quản trị', icon: '≡' },
@@ -49,6 +56,10 @@ function clearSession() {
   state.accessToken = null;
   state.refreshToken = null;
   state.user = null;
+  state.generatedKey = null;
+  state.resetPassword = null;
+  state.editingUserId = null;
+  state.editingOrganizationId = null;
   sessionStorage.removeItem(TOKEN_KEY);
   sessionStorage.removeItem(REFRESH_KEY);
 }
@@ -331,6 +342,7 @@ async function renderPage(pageId) {
   if (pageId === 'devices') return renderDevices();
   if (pageId === 'monitoring') return renderMonitoring();
   if (pageId === 'users') return renderUsers();
+  if (pageId === 'organizations') return renderOrganizations();
   if (pageId === 'roles') return renderRoles();
   if (pageId === 'api-keys') return renderApiKeys();
   if (pageId === 'audit') return renderAudit();
@@ -342,6 +354,18 @@ async function renderPage(pageId) {
 
 async function renderDashboard() {
   const { data } = await api('/dashboard/summary');
+  const acceptance = data.acceptance;
+  const overview = [
+    { label: 'Tổng KPI nghiệm thu', value: acceptance.total, className: '' },
+    { label: 'KPI đạt', value: acceptance.passed, className: 'stat-ok' },
+    { label: 'KPI chưa đạt', value: acceptance.failed, className: 'stat-bad' },
+    { label: 'KPI chưa có dữ liệu', value: acceptance.pending, className: 'stat-warn' },
+    { label: 'Ô thí nghiệm', value: data.plots.length, className: '' },
+    { label: 'Cảnh báo đang mở', value: data.open_alerts, className: data.open_alerts ? 'stat-warn' : 'stat-ok' },
+  ].map((item) => `<article class="stat ${item.className}">
+    <div class="stat-label">${escapeHtml(item.label)}</div>
+    <div class="stat-value">${numberText(item.value, 0)}</div>
+  </article>`).join('');
   const cards = data.acceptance.kpis.map((kpi) => {
     const stateClass = kpi.passed === true ? 'stat-ok' : kpi.passed === false ? 'stat-bad' : 'stat-warn';
     const stateText = kpi.passed === true ? 'Đạt' : kpi.passed === false ? 'Chưa đạt' : 'Chưa có dữ liệu';
@@ -352,25 +376,40 @@ async function renderDashboard() {
     </article>`;
   }).join('');
   const plots = data.plots.map((plot) => `<tr>
-    <td><strong>${escapeHtml(plot.plot_code)}</strong></td>
+    <td><strong>${escapeHtml(plot.plot_code)}</strong><div class="small muted">${escapeHtml(plot.soil_type || '—')}</div></td>
     <td>${escapeHtml(plot.site_code || '—')}</td>
-    <td>${escapeHtml(plot.node_status || 'Chưa có node')}</td>
+    <td>${escapeHtml(plot.treatment_code || 'Chưa gán nghiệm thức')}
+      <div class="small muted">${plot.biochar_dose_kg_m2 == null ? '—' : `${numberText(plot.biochar_dose_kg_m2)} kg/m²`}</div></td>
+    <td><strong>${escapeHtml(plot.gateway_code || 'Chưa có gateway')}</strong>
+      <div>${dashboardStatusBadge(plot.gateway_status, 'Gateway')}</div>
+      <div class="small">${escapeHtml(plot.node_code || 'Chưa có node')} · ${dashboardStatusBadge(plot.node_status, 'Node')}</div></td>
     <td>${dateText(plot.last_reading_at)}</td>
-    <td>${numberText(plot.ph)} / ${numberText(plot.ec)}</td>
+    <td>${numberText(plot.ph)} / ${numberText(plot.ec, 3)} / ${plot.soil_moisture == null ? '—' : `${numberText(plot.soil_moisture)}%`}</td>
     <td>${numberText(plot.sqi_value, 3)} ${escapeHtml(plot.health_class || '')}</td>
     <td>${numberText(plot.open_alerts, 0)}</td>
   </tr>`).join('');
   return `<div id="notice" hidden></div>
-    <div class="page-header"><div><h1>Tổng quan</h1><p class="muted">Cập nhật ${dateText(data.generated_at)}</p></div></div>
+    <div class="page-header"><div><h1>Tổng quan</h1><p class="muted">Cập nhật ${dateText(data.generated_at)}</p></div>
+      <div class="page-actions"><button class="btn" type="button" data-action="refresh-page">Làm mới</button></div></div>
+    <div class="grid-3">${overview}</div>
+    <h2 class="section-title">KPI nghiệm thu</h2>
     <div class="grid-3">${cards}</div>
     <article class="card">
-      <div class="card-head"><h2>Trạng thái các ô thí nghiệm</h2>
-        <span class="badge ${data.open_alerts ? 'badge-warn' : 'badge-ok'}">${numberText(data.open_alerts, 0)} cảnh báo mở</span>
-      </div>
+      <div class="card-head"><h2>Trạng thái các ô thí nghiệm</h2></div>
       <div class="table-wrap"><table class="table"><thead><tr>
-        <th>Ô</th><th>Địa điểm</th><th>Node</th><th>Lần đo gần nhất</th><th>pH / EC</th><th>SQI</th><th>Cảnh báo</th>
-      </tr></thead><tbody>${plots || '<tr><td class="empty" colspan="7">Chưa có dữ liệu ô thí nghiệm</td></tr>'}</tbody></table></div>
+        <th>Ô / đất</th><th>Địa điểm</th><th>Nghiệm thức / Biochar</th><th>Gateway / Node</th>
+        <th>Lần đo gần nhất</th><th>pH / EC / ẩm</th><th>SQI / sức khỏe</th><th>Cảnh báo</th>
+      </tr></thead><tbody>${plots || '<tr><td class="empty" colspan="8">Chưa có dữ liệu ô thí nghiệm</td></tr>'}</tbody></table></div>
     </article>`;
+}
+
+function dashboardStatusBadge(value, label) {
+  const status = String(value || '');
+  const normalized = status.toUpperCase();
+  const style = ['ONLINE', 'ACTIVE', 'CONNECTED'].includes(normalized)
+    ? 'badge-ok'
+    : ['OFFLINE', 'ERROR', 'FAULT', 'DISCONNECTED'].includes(normalized) ? 'badge-bad' : 'badge-warn';
+  return `<span class="badge ${style}">${escapeHtml(status || `Chưa có ${label}`)}</span>`;
 }
 
 async function renderDevices() {
@@ -552,34 +591,67 @@ async function renderMonitoring() {
 }
 
 async function renderUsers() {
-  const query = new URLSearchParams({ page: '1', limit: '50' });
+  const canWrite = state.user.permissions.includes('iam.write');
+  const pageSize = 20;
+  const query = new URLSearchParams({ page: String(state.userPage), limit: String(pageSize) });
   if (state.userQuery) query.set('q', state.userQuery);
+  if (state.userActive) query.set('active', state.userActive);
+  if (state.userRole) query.set('role', state.userRole);
   const [{ data: users, meta }, { data: roles }, { data: organizations }] = await Promise.all([
     api(`/users?${query}`), api('/roles'), api('/organizations'),
   ]);
   const roleOptions = roles.map((role) => `<option value="${escapeHtml(role.role_code)}" ${role.role_code === 'VIEWER' ? 'selected' : ''}>${escapeHtml(role.role_code)} — ${escapeHtml(role.name)}</option>`).join('');
+  const roleFilters = roles.map((role) => `<option value="${escapeHtml(role.role_code)}" ${state.userRole === role.role_code ? 'selected' : ''}>${escapeHtml(role.role_code)}</option>`).join('');
   const organizationOptions = organizations.map((org) => `<option value="${escapeHtml(org.id)}">${escapeHtml(org.name)} (${escapeHtml(org.code)})</option>`).join('');
+  const actionHeader = canWrite ? '<th>Thao tác</th>' : '';
   const rows = users.map((user) => `<tr>
     <td><strong>${escapeHtml(user.username)}</strong><div class="small muted">${escapeHtml(user.email)}</div></td>
     <td>${escapeHtml(user.full_name)}</td>
     <td>${user.roles.map((role) => `<span class="badge">${escapeHtml(role)}</span>`).join(' ') || '—'}</td>
+    <td>${escapeHtml(user.organization_name || '—')}</td>
     <td><span class="badge ${user.is_active ? 'badge-ok' : 'badge-bad'}">${user.is_active ? 'Hoạt động' : 'Đã khóa'}</span></td>
     <td>${dateText(user.last_login_at)}</td>
-    <td><button class="btn btn-sm ${user.is_active ? 'btn-danger' : ''}" data-action="toggle-user" data-id="${escapeHtml(user.id)}" data-active="${user.is_active}">
-      ${user.is_active ? 'Khóa' : 'Mở khóa'}</button></td>
+    ${canWrite ? `<td><div class="row-actions">
+      <button class="btn btn-sm" data-action="edit-user" data-id="${escapeHtml(user.id)}">Sửa</button>
+      <button class="btn btn-sm" data-action="reset-user-password" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.username)}">Đặt lại mật khẩu</button>
+      <button class="btn btn-sm btn-danger" data-action="delete-user" data-id="${escapeHtml(user.id)}" data-name="${escapeHtml(user.username)}">
+        Xóa</button>
+    </div></td>` : ''}
   </tr>`).join('');
+  const total = Number(meta?.total ?? users.length);
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  if (state.userPage > pageCount) {
+    state.userPage = pageCount;
+    return renderUsers();
+  }
+  const resetPassword = state.resetPassword ? `<div class="alert alert-ok" role="status">
+    <div><strong>Mật khẩu tạm của ${escapeHtml(state.resetPassword.username)} — chỉ hiển thị lần này.</strong>
+      <div class="small">${escapeHtml(state.resetPassword.warning)}</div>
+      <code class="secret">${escapeHtml(state.resetPassword.password)}</code></div>
+    <button class="btn btn-sm" type="button" data-action="dismiss-reset-password">Đã sao lưu</button>
+  </div>` : '';
+  const editor = canWrite ? renderUserEditor(users.find((user) => user.id === state.editingUserId), roles, organizations) : '';
   return `<div id="notice" hidden></div>
-    <div class="page-header"><div><h1>Người dùng</h1><p class="muted">${meta?.total ?? users.length} tài khoản</p></div></div>
+    <div class="page-header"><div><h1>Người dùng</h1><p class="muted">${total} tài khoản</p></div></div>
+    ${resetPassword}
     <article class="card">
       <form id="user-filter" class="toolbar">
         <label class="field grow"><span class="field-label">Tìm theo tên, username hoặc email</span>
           <input name="q" value="${escapeHtml(state.userQuery)}" maxlength="100"></label>
+        <label class="field"><span class="field-label">Trạng thái</span><select name="active">
+          <option value="">Tất cả</option>
+          <option value="true" ${state.userActive === 'true' ? 'selected' : ''}>Hoạt động</option>
+          <option value="false" ${state.userActive === 'false' ? 'selected' : ''}>Đã khóa</option>
+        </select></label>
+        <label class="field"><span class="field-label">Vai trò</span><select name="role">
+          <option value="">Tất cả</option>${roleFilters}
+        </select></label>
         <button class="btn btn-primary" type="submit">Tìm kiếm</button>
       </form>
-      <details class="card">
+      ${canWrite ? `<details class="card">
         <summary><strong>Tạo tài khoản</strong></summary>
         <form id="create-user-form" class="form grid-2" style="padding-top:16px">
-          <label class="field"><span class="field-label">Username</span><input name="username" required minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.-]+"></label>
+          <label class="field"><span class="field-label">Username</span><input name="username" required minlength="3" maxlength="64" pattern="[a-zA-Z0-9_.\\-]+"></label>
           <label class="field"><span class="field-label">Email</span><input name="email" type="email" required maxlength="255"></label>
           <label class="field"><span class="field-label">Họ tên</span><input name="full_name" required maxlength="255"></label>
           <label class="field"><span class="field-label">Mật khẩu ban đầu</span><input name="password" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
@@ -587,13 +659,92 @@ async function renderUsers() {
           <label class="field"><span class="field-label">Tổ chức (không bắt buộc)</span><select name="organization_id"><option value="">Không gán tổ chức</option>${organizationOptions}</select></label>
           <div><button class="btn btn-primary" type="submit">Tạo người dùng</button></div>
         </form>
-      </details>
-      <div class="table-wrap"><table class="table"><thead><tr><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">Không tìm thấy người dùng</td></tr>'}</tbody></table></div>
-    </article>`;
+      </details>` : ''}
+      <div class="table-wrap"><table class="table"><thead><tr><th>Tài khoản</th><th>Họ tên</th><th>Vai trò</th><th>Tổ chức</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th>${actionHeader}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="${canWrite ? 7 : 6}" class="empty">Không tìm thấy người dùng</td></tr>`}</tbody></table></div>
+      <div class="pager"><span class="muted">Trang ${state.userPage} / ${pageCount} · ${total} tài khoản</span>
+        <div class="row-actions">
+          <button class="btn btn-sm" type="button" data-action="users-page" data-page="${Math.max(1, state.userPage - 1)}" ${state.userPage <= 1 ? 'disabled' : ''}>Trước</button>
+          <button class="btn btn-sm" type="button" data-action="users-page" data-page="${Math.min(pageCount, state.userPage + 1)}" ${state.userPage >= pageCount ? 'disabled' : ''}>Sau</button>
+        </div>
+      </div>
+    </article>
+    ${editor}`;
+}
+
+function renderUserEditor(user, roles, organizations) {
+  if (!user) return '';
+  const roleOptions = roles.map((role) => `<option value="${escapeHtml(role.role_code)}" ${user.roles.includes(role.role_code) ? 'selected' : ''}>${escapeHtml(role.role_code)} — ${escapeHtml(role.name)}</option>`).join('');
+  const organizationOptions = organizations.map((org) => `<option value="${escapeHtml(org.id)}" ${String(user.organization_id) === String(org.id) ? 'selected' : ''}>${escapeHtml(org.name)} (${escapeHtml(org.code)})</option>`).join('');
+  const roleField = user.id === state.user.id
+    ? `<div class="field"><span class="field-label">Vai trò</span><div>${user.roles.map((role) => `<span class="badge">${escapeHtml(role)}</span>`).join(' ') || '—'}<div class="small muted">Không thể thay đổi vai trò của chính mình tại đây.</div></div></div>`
+    : `<label class="field"><span class="field-label">Vai trò</span><select name="role_codes" multiple>${roleOptions}</select></label>`;
+  return `<div class="modal-backdrop" role="presentation">
+    <section class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="edit-user-title">
+      <div class="modal-head"><h2 id="edit-user-title">Sửa người dùng: ${escapeHtml(user.username)}</h2>
+        <button class="btn btn-sm" type="button" data-action="close-user-edit" aria-label="Đóng">Đóng</button></div>
+      <form id="edit-user-form" class="modal-body form grid-2">
+        <label class="field"><span class="field-label">Họ tên</span><input name="full_name" value="${escapeHtml(user.full_name)}" required maxlength="255"></label>
+        <label class="field"><span class="field-label">Email</span><input name="email" type="email" value="${escapeHtml(user.email)}" required maxlength="255"></label>
+        <label class="field"><span class="field-label">Tổ chức</span><select name="organization_id">
+          <option value="">Không gán tổ chức</option>${organizationOptions}
+        </select></label>
+        ${roleField}
+        <div class="modal-foot"><button class="btn" type="button" data-action="close-user-edit">Hủy</button>
+          <button class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
+      </form>
+    </section>
+  </div>`;
+}
+
+async function renderOrganizations() {
+  const { data: organizations } = await api('/organizations');
+  const canWrite = state.user.permissions.includes('iam.write');
+  const rows = organizations.map((org) => `<tr>
+    <td><strong>${escapeHtml(org.name)}</strong><div class="small muted">${escapeHtml(org.code)}</div></td>
+    <td><span class="badge">${escapeHtml(org.org_type)}</span></td>
+    <td>${numberText(org.user_count, 0)}</td>
+    <td>${dateText(org.created_at)}</td>
+    ${canWrite ? `<td><button class="btn btn-sm" data-action="edit-organization" data-id="${escapeHtml(org.id)}">Sửa</button></td>` : ''}
+  </tr>`).join('');
+  const editor = canWrite ? renderOrganizationEditor(organizations.find((org) => org.id === state.editingOrganizationId)) : '';
+  const types = ['RESEARCH', 'UNIVERSITY', 'FARM', 'COMPANY', 'GOVERNMENT'];
+  return `<div id="notice" hidden></div>
+    <div class="page-header"><div><h1>Tổ chức</h1><p class="muted">${organizations.length} tổ chức</p></div></div>
+    ${canWrite ? `<article class="card"><h2 class="card-head">Thêm tổ chức</h2>
+      <form id="create-organization-form" class="form grid-2">
+        <label class="field"><span class="field-label">Mã tổ chức</span><input name="code" required minlength="2" maxlength="32" pattern="[A-Za-z0-9_\\-]+"></label>
+        <label class="field"><span class="field-label">Tên tổ chức</span><input name="name" required maxlength="255"></label>
+        <label class="field"><span class="field-label">Loại tổ chức</span><select name="org_type">${types.map((type) => `<option value="${type}">${type}</option>`).join('')}</select></label>
+        <div><button class="btn btn-primary" type="submit">Thêm tổ chức</button></div>
+      </form>
+    </article>` : ''}
+    <article class="card"><div class="table-wrap"><table class="table"><thead><tr>
+      <th>Tổ chức</th><th>Loại</th><th>Số người dùng</th><th>Ngày tạo</th>${canWrite ? '<th>Thao tác</th>' : ''}
+    </tr></thead><tbody>${rows || `<tr><td colspan="${canWrite ? 5 : 4}" class="empty">Chưa có tổ chức</td></tr>`}</tbody></table></div></article>
+    ${editor}`;
+}
+
+function renderOrganizationEditor(organization) {
+  if (!organization) return '';
+  const types = ['RESEARCH', 'UNIVERSITY', 'FARM', 'COMPANY', 'GOVERNMENT'];
+  return `<div class="modal-backdrop" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="edit-organization-title">
+      <div class="modal-head"><h2 id="edit-organization-title">Sửa tổ chức: ${escapeHtml(organization.code)}</h2>
+        <button class="btn btn-sm" type="button" data-action="close-organization-edit" aria-label="Đóng">Đóng</button></div>
+      <form id="edit-organization-form" class="modal-body form">
+        <label class="field"><span class="field-label">Mã tổ chức</span><input value="${escapeHtml(organization.code)}" disabled></label>
+        <label class="field"><span class="field-label">Tên tổ chức</span><input name="name" value="${escapeHtml(organization.name)}" required maxlength="255"></label>
+        <label class="field"><span class="field-label">Loại tổ chức</span><select name="org_type">${types.map((type) => `<option value="${type}" ${organization.org_type === type ? 'selected' : ''}>${type}</option>`).join('')}</select></label>
+        <div class="modal-foot"><button class="btn" type="button" data-action="close-organization-edit">Hủy</button>
+          <button class="btn btn-primary" type="submit">Lưu thay đổi</button></div>
+      </form>
+    </section>
+  </div>`;
 }
 
 async function renderRoles() {
+  const canAdmin = state.user.permissions.includes('iam.admin');
   const [{ data: roles }, { data: permissions }] = await Promise.all([api('/roles'), api('/permissions')]);
   const selected = roles.find((role) => role.id === state.roleId) || roles[0];
   if (!selected) return '<div class="card">Chưa có vai trò.</div>';
@@ -606,7 +757,7 @@ async function renderRoles() {
         const code = permission.permission_code;
         const checked = detail.permissions.some((item) => item.permission_code === code);
         const locked = selected.role_code === 'ADMIN' && ['iam.admin', 'iam.read', 'iam.write'].includes(code);
-        return `<label class="${locked ? 'locked' : ''}"><input type="checkbox" name="permission_codes" value="${escapeHtml(code)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''}>
+        return `<label class="${locked || !canAdmin ? 'locked' : ''}"><input type="checkbox" name="permission_codes" value="${escapeHtml(code)}" ${checked ? 'checked' : ''} ${locked || !canAdmin ? 'disabled' : ''}>
           <span><code>${escapeHtml(code)}</code></span></label>`;
       }).join('')}
     </div></section>`).join('');
@@ -616,13 +767,14 @@ async function renderRoles() {
         <strong>${escapeHtml(role.role_code)}</strong><small>${escapeHtml(role.name)} · ${role.active_user_count} người</small></button>`).join('')}</article>
       <article class="card"><div class="card-head"><div><h2>${escapeHtml(selected.name)}</h2><p class="muted">${escapeHtml(selected.description || '')}</p></div></div>
         <form id="permissions-form"><div class="checks-col">${permissionContent}</div>
-          ${state.user.permissions.includes('iam.admin') ? '<button class="btn btn-primary" type="submit">Lưu quyền</button>' : ''}
+          ${canAdmin ? '<button class="btn btn-primary" type="submit">Lưu quyền</button>' : ''}
         </form>
       </article>
     </div>`;
 }
 
 async function renderApiKeys() {
+  const canManage = state.user.permissions.includes('iam.admin');
   const [{ data: keys }, { data: scopes }] = await Promise.all([api('/api-keys'), api('/api-keys/scopes')]);
   const scopeOptions = scopes.map((scope) => `<option value="${escapeHtml(scope)}">${escapeHtml(scope)}</option>`).join('');
   const rows = keys.map((key) => `<tr>
@@ -630,24 +782,24 @@ async function renderApiKeys() {
     <td>${key.scopes.map((scope) => `<span class="badge">${escapeHtml(scope)}</span>`).join(' ')}</td>
     <td><span class="badge ${key.status === 'ACTIVE' ? 'badge-ok' : 'badge-bad'}">${escapeHtml(key.status)}</span></td>
     <td>${dateText(key.last_used_at)}</td><td>${dateText(key.expires_at)}</td>
-    <td>${key.status === 'ACTIVE' ? `<button class="btn btn-sm btn-danger" data-action="revoke-key" data-id="${escapeHtml(key.id)}">Thu hồi</button>` : ''}</td>
+    ${canManage ? `<td>${key.status === 'ACTIVE' ? `<button class="btn btn-sm btn-danger" data-action="revoke-key" data-id="${escapeHtml(key.id)}">Thu hồi</button>` : ''}</td>` : ''}
   </tr>`).join('');
   const generated = state.generatedKey ? `<div class="alert alert-ok"><div><strong>API key chỉ hiển thị lần này.</strong><br>
     <code class="secret">${escapeHtml(state.generatedKey)}</code></div>
     <button class="btn btn-sm" data-action="dismiss-key">Đã lưu</button></div>` : '';
   return `<div id="notice" hidden></div><div class="page-header"><div><h1>API keys</h1><p class="muted">Key bí mật chỉ lưu dạng SHA-256 và chỉ hiển thị một lần khi tạo.</p></div></div>
     ${generated}
-    <article class="card"><h2 class="card-head">Tạo API key</h2>
+    ${canManage ? `<article class="card"><h2 class="card-head">Tạo API key</h2>
       <form id="create-key-form" class="form grid-2">
         <label class="field"><span class="field-label">Nhãn</span><input name="label" required maxlength="128" placeholder="Gateway khu A"></label>
         <label class="field"><span class="field-label">Hết hạn sau (ngày, tùy chọn)</span><input name="expiresInDays" type="number" min="1" max="3650"></label>
         <label class="field"><span class="field-label">Phạm vi</span><select name="scopes" multiple required>${scopeOptions}</select></label>
         <div><button class="btn btn-primary" type="submit">Tạo key</button></div>
       </form>
-    </article>
+    </article>` : ''}
     <article class="card"><h2 class="card-head">Danh sách key</h2><div class="table-wrap"><table class="table">
-      <thead><tr><th>Nhãn / tiền tố</th><th>Phạm vi</th><th>Trạng thái</th><th>Dùng gần nhất</th><th>Hết hạn</th><th></th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="6" class="empty">Chưa có API key</td></tr>'}</tbody>
+      <thead><tr><th>Nhãn / tiền tố</th><th>Phạm vi</th><th>Trạng thái</th><th>Dùng gần nhất</th><th>Hết hạn</th>${canManage ? '<th></th>' : ''}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="${canManage ? 6 : 5}" class="empty">Chưa có API key</td></tr>`}</tbody>
     </table></div></article>`;
 }
 
@@ -756,12 +908,44 @@ root.addEventListener('click', async (event) => {
   try {
     if (action === 'logout') {
       clearSession();
-      state.generatedKey = null;
       renderLogin();
-    } else if (action === 'toggle-user') {
-      const active = button.dataset.active === 'true';
-      await api(`/users/${encodeURIComponent(button.dataset.id)}/${active ? 'deactivate' : 'activate'}`, { method: 'POST' });
+    } else if (action === 'users-page') {
+      state.userPage = Number(button.dataset.page) || 1;
       await navigate('users');
+    } else if (action === 'edit-user') {
+      state.editingUserId = button.dataset.id;
+      await navigate('users');
+    } else if (action === 'close-user-edit') {
+      state.editingUserId = null;
+      await navigate('users');
+    } else if (action === 'reset-user-password') {
+      const username = button.dataset.name || 'người dùng này';
+      if (window.confirm(`Tạo mật khẩu tạm mới cho ${username}? Mật khẩu hiện tại sẽ không còn dùng được.`)) {
+        const { data } = await api(`/users/${encodeURIComponent(button.dataset.id)}/reset-password`, { method: 'POST' });
+        state.resetPassword = data.temporary_password ? {
+          username,
+          password: data.temporary_password,
+          warning: data.warning || 'Hãy lưu mật khẩu và gửi an toàn cho người dùng.',
+        } : null;
+        await navigate('users');
+        if (!state.resetPassword) notice('Đã đặt lại mật khẩu.', 'success');
+      }
+    } else if (action === 'dismiss-reset-password') {
+      state.resetPassword = null;
+      await navigate('users');
+    } else if (action === 'edit-organization') {
+      state.editingOrganizationId = button.dataset.id;
+      await navigate('organizations');
+    } else if (action === 'close-organization-edit') {
+      state.editingOrganizationId = null;
+      await navigate('organizations');
+    } else if (action === 'delete-user') {
+      const username = button.dataset.name || 'người dùng này';
+      if (window.confirm(`Xóa vĩnh viễn tài khoản ${username}? Thao tác này không thể hoàn tác.`)) {
+        await api(`/users/${encodeURIComponent(button.dataset.id)}`, { method: 'DELETE' });
+        await navigate('users');
+        notice('Đã xóa tài khoản.', 'success');
+      }
     } else if (action === 'select-role') {
       state.roleId = button.dataset.id;
       await navigate('roles');
@@ -815,7 +999,11 @@ root.addEventListener('submit', async (event) => {
       state.page = 'dashboard';
       await navigate('dashboard');
     } else if (form.id === 'user-filter') {
-      state.userQuery = String(formValues(form).q || '').trim();
+      const input = formValues(form);
+      state.userQuery = String(input.q || '').trim();
+      state.userActive = input.active || '';
+      state.userRole = input.role || '';
+      state.userPage = 1;
       await navigate('users');
     } else if (form.id === 'reading-filter') {
       const input = formValues(form);
@@ -841,6 +1029,37 @@ root.addEventListener('submit', async (event) => {
       await api('/users', { method: 'POST', body });
       await navigate('users');
       notice('Đã tạo người dùng.', 'success');
+    } else if (form.id === 'edit-user-form') {
+      const input = formValues(form);
+      const body = {
+        full_name: input.full_name,
+        email: input.email,
+        organization_id: input.organization_id || null,
+      };
+      if (state.editingUserId !== state.user.id) {
+        body.role_codes = selectedValues(form, 'role_codes');
+      }
+      await api(`/users/${encodeURIComponent(state.editingUserId)}`, { method: 'PATCH', body });
+      state.editingUserId = null;
+      await navigate('users');
+      notice('Đã cập nhật người dùng.', 'success');
+    } else if (form.id === 'create-organization-form') {
+      const input = formValues(form);
+      await api('/organizations', {
+        method: 'POST',
+        body: { code: input.code, name: input.name, org_type: input.org_type },
+      });
+      await navigate('organizations');
+      notice('Đã tạo tổ chức.', 'success');
+    } else if (form.id === 'edit-organization-form') {
+      const input = formValues(form);
+      await api(`/organizations/${encodeURIComponent(state.editingOrganizationId)}`, {
+        method: 'PATCH',
+        body: { name: input.name, org_type: input.org_type },
+      });
+      state.editingOrganizationId = null;
+      await navigate('organizations');
+      notice('Đã cập nhật tổ chức.', 'success');
     } else if (form.id === 'permissions-form') {
       const codes = [...form.querySelectorAll('input[name="permission_codes"]:checked')].map((input) => input.value);
       await api(`/roles/${encodeURIComponent(state.roleId)}/permissions`, {

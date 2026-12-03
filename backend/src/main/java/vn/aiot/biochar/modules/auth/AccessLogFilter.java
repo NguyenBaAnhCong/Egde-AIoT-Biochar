@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,10 +20,11 @@ import vn.aiot.biochar.dao.AccessLogDao;
 public class AccessLogFilter extends OncePerRequestFilter {
 
     private static final long ERROR_SAMPLE_MILLIS = 60_000;
+    private static final int MAX_TRACKED_SAMPLES = 10_000;
 
     private final AccessLogDao accessLogDao;
     private final long apiKeySampleMillis;
-    private final ConcurrentMap<String, Long> lastApiKeyLog = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Long> lastSampledLog = new ConcurrentHashMap<>();
 
     public AccessLogFilter(
             AccessLogDao accessLogDao,
@@ -44,32 +46,32 @@ public class AccessLogFilter extends OncePerRequestFilter {
 
     private void writeLogIfNeeded(HttpServletRequest request, HttpServletResponse response) {
         String path = request.getRequestURI();
-        if (path.equals("/api/v1/auth/login")) {
+        int status = response.getStatus();
+        String action = actionFor(request, response, status);
+        if (action == null) {
             return;
         }
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
-            return;
-        }
-
-        Object principal = authentication.getPrincipal();
+        Object principal = authentication == null || !authentication.isAuthenticated()
+                ? null
+                : authentication.getPrincipal();
         boolean userRequest = principal instanceof AppUser;
         boolean apiKeyRequest = principal instanceof ApiKeyPrincipal;
-        if (!userRequest && !apiKeyRequest) {
-            return;
-        }
-
-        int status = response.getStatus();
-        String method = request.getMethod();
-        boolean isWrite = !method.equals("GET") && !method.equals("HEAD") && !method.equals("OPTIONS");
-        if (!isWrite && status < 400) {
+        boolean denied = status == 401 || status == 403;
+        if (!userRequest && !apiKeyRequest && !denied && !"LOGIN_FAILED".equals(action)) {
             return;
         }
 
         java.util.UUID userId = userRequest ? ((AppUser) principal).id() : null;
         ApiKeyPrincipal apiKey = apiKeyRequest ? (ApiKeyPrincipal) principal : null;
-        if (apiKey != null && !shouldSampleApiKey(apiKey.id(), status, Instant.now().toEpochMilli())) {
+        long now = Instant.now().toEpochMilli();
+        if (apiKey != null && "API_CALL".equals(action)
+                && !shouldSampleApiKey(apiKey.id(), status, now)) {
+            return;
+        }
+        if (!userRequest && !apiKeyRequest && (denied || "LOGIN_FAILED".equals(action))
+                && !shouldSampleAnonymousDenial(request.getRemoteAddr(), status, now)) {
             return;
         }
 
@@ -79,15 +81,52 @@ public class AccessLogFilter extends OncePerRequestFilter {
             userAgent = userAgent.substring(0, 500);
         }
         accessLogDao.recordApiCall(
-                userId, apiKey == null ? null : apiKey.id(), resource, method,
+                userId, apiKey == null ? null : apiKey.id(), action, resource, request.getMethod(),
                 status, request.getRemoteAddr(), userAgent);
+    }
+
+    private String actionFor(
+            HttpServletRequest request, HttpServletResponse response, int status) {
+        String path = request.getRequestURI();
+        if (path.equals("/api/v1/auth/login")) {
+            return status == 429 ? "LOGIN_FAILED" : null;
+        }
+        if (status == 401 || status == 403) {
+            return "API_CALL";
+        }
+        if ("GET".equalsIgnoreCase(request.getMethod())) {
+            String disposition = response.getHeader("Content-Disposition");
+            if (disposition != null && disposition.toLowerCase(Locale.ROOT).contains("attachment")) {
+                return path.toLowerCase(Locale.ROOT).contains("/export") ? "EXPORT" : "DOWNLOAD";
+            }
+        }
+        boolean isWrite = !"GET".equalsIgnoreCase(request.getMethod())
+                && !"HEAD".equalsIgnoreCase(request.getMethod())
+                && !"OPTIONS".equalsIgnoreCase(request.getMethod());
+        return isWrite || status >= 400 ? "API_CALL" : null;
     }
 
     private boolean shouldSampleApiKey(java.util.UUID keyId, int status, long now) {
         String sampleKey = keyId + "|" + (status >= 400 ? status : "ok");
         long interval = status >= 400 ? ERROR_SAMPLE_MILLIS : apiKeySampleMillis;
+        return shouldSample(sampleKey, interval, now);
+    }
+
+    private boolean shouldSampleAnonymousDenial(String ipAddress, int status, long now) {
+        return shouldSample("anonymous|" + ipAddress + "|" + status, ERROR_SAMPLE_MILLIS, now);
+    }
+
+    private boolean shouldSample(String sampleKey, long interval, long now) {
+        String effectiveKey = sampleKey;
+        if (!lastSampledLog.containsKey(effectiveKey) && lastSampledLog.size() >= MAX_TRACKED_SAMPLES) {
+            lastSampledLog.entrySet().removeIf(entry -> now - entry.getValue() >= apiKeySampleMillis);
+        }
+        if (!lastSampledLog.containsKey(effectiveKey) && lastSampledLog.size() >= MAX_TRACKED_SAMPLES) {
+            effectiveKey = "overflow|" + (interval == ERROR_SAMPLE_MILLIS ? "errors" : "regular");
+        }
+        String key = effectiveKey;
         boolean[] allowed = {false};
-        lastApiKeyLog.compute(sampleKey, (key, previous) -> {
+        lastSampledLog.compute(key, (sampleKeyValue, previous) -> {
             if (previous == null || now - previous >= interval) {
                 allowed[0] = true;
                 return now;

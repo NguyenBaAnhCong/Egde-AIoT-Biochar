@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -101,18 +102,12 @@ public class UserAdminController {
         return ApiResponse.of(service.update(actor.id(), id, request));
     }
 
-    @PostMapping("/{id}/deactivate")
+    @DeleteMapping("/{id}")
     @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserView> deactivate(
+    public ResponseEntity<Void> delete(
             @AuthenticationPrincipal AppUser actor, @PathVariable UUID id) {
-        return ApiResponse.of(service.setActive(actor.id(), id, false));
-    }
-
-    @PostMapping("/{id}/activate")
-    @PreAuthorize("hasAuthority('iam.write')")
-    public ApiResponse<UserView> activate(
-            @AuthenticationPrincipal AppUser actor, @PathVariable UUID id) {
-        return ApiResponse.of(service.setActive(actor.id(), id, true));
+        service.delete(actor.id(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/reset-password")

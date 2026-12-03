@@ -115,8 +115,8 @@ public class JdbcUserDao implements UserDao {
     }
 
     @Override
-    public void setActive(UUID id, boolean active) {
-        jdbcTemplate.update("UPDATE iam.users SET is_active = ? WHERE user_id = ?", active, id);
+    public int delete(UUID id) {
+        return jdbcTemplate.update("DELETE FROM iam.users WHERE user_id = ?", id);
     }
 
     @Override

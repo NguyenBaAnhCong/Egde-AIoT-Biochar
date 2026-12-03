@@ -19,13 +19,15 @@ JSON dùng **snake_case** giống tên cột (riêng `/auth` dùng camelCase). D
 | GET | `/users/:id` | `iam.read` | Chi tiết, kèm danh sách quyền hiệu lực |
 | POST | `/users` | `iam.write` | `{username, email, full_name, password, role_codes[], organization_id?}` |
 | PATCH | `/users/:id` | `iam.write` | `{full_name?, email?, organization_id?, role_codes?}` |
-| POST | `/users/:id/deactivate` · `/activate` | `iam.write` | Khóa / mở khóa. **Không có DELETE** vì người dùng đã có lịch sử audit |
+| DELETE | `/users/:id` | `iam.write` | Xóa cứng nếu không còn bản ghi tham chiếu; trả `409 USER_IN_USE` nếu lịch sử/audit hoặc dữ liệu nghiệp vụ đang tham chiếu |
 | POST | `/users/:id/reset-password` | `iam.write` | `{new_password?}`. Bỏ trống thì sinh mật khẩu tạm, trả về một lần |
 
-Quy tắc an toàn (trả `400 SELF_LOCKOUT` hoặc `409 LAST_ADMIN`):
-- Không tự khóa tài khoản của mình, không tự đổi vai trò của mình.
-- Không khóa hoặc gỡ vai trò ADMIN của quản trị viên cuối cùng đang hoạt động.
-- Khóa tài khoản hoặc đổi vai trò có hiệu lực **ngay** (xóa bộ nhớ đệm quyền); token cũ của người bị khóa bị từ chối.
+Quy tắc an toàn (trả `400 SELF_DELETE`, `400 SELF_LOCKOUT` hoặc `409 LAST_ADMIN`):
+- Không tự xóa tài khoản hoặc tự đổi vai trò của mình.
+- Không xóa hoặc gỡ vai trò ADMIN của quản trị viên cuối cùng đang hoạt động.
+- Xóa là thao tác cứng, không thể hoàn tác; audit trigger ghi nhận sự kiện DELETE và che thông tin mật khẩu.
+- Bản ghi người dùng được lịch sử truy cập hoặc dữ liệu nghiệp vụ tham chiếu không thể xóa cho đến khi các quan hệ đó được xử lý an toàn.
+- Thay đổi vai trò có hiệu lực **ngay** (xóa bộ nhớ đệm quyền); token của tài khoản không tồn tại hoặc không còn hoạt động bị từ chối.
 
 ## Vai trò, quyền, tổ chức
 | Phương thức | Đường dẫn | Quyền | Mô tả |
@@ -50,8 +52,18 @@ Quy tắc: vai trò `ADMIN` luôn giữ `iam.admin`, `iam.read`, `iam.write` (`4
 |---|---|---|---|
 | GET | `/audit/logs?schema=&table=&operation=&actor_id=&record=&from=&to=` | `audit.read` | Ai sửa gì (do trigger ghi) |
 | GET | `/audit/logs/:id` | `audit.read` | Chi tiết, có `old_data` / `new_data` |
-| GET | `/audit/access-logs?action=&user_id=&api_key_id=&status=&method=&from=&to=` | `audit.read` | Đăng nhập, thao tác ghi, bị từ chối |
+| GET | `/audit/access-logs?action=&user_id=&api_key_id=&status=&method=&from=&to=` | `audit.read` | Đăng nhập, thao tác ghi, request bị từ chối, tải xuống/xuất tệp |
 | GET | `/audit/summary` | `audit.read` | Số liệu 24 giờ gần nhất |
+
+Audit trigger áp dụng cho dữ liệu nghiệp vụ/cấu hình có tần suất thấp; không ghi từng sensor
+reading, inference hoặc bản ghi dataset. `old_data` / `new_data` che đệ quy password, token,
+secret và key hash; cập nhật credential chỉ hiện `credential_changed`. Actor được phân loại
+`USER`, `SYSTEM` hoặc `GATEWAY` (actor ID của gateway là API key ID). Access log không ghi mọi GET thành công; lượt tải/xuất được
+nhận diện từ response attachment, còn login được ghi tại AuthService để tránh ghi trùng.
+Request lỗi lặp từ API key/địa chỉ IP được lấy mẫu theo chu kỳ để giới hạn log spam.
+
+Kiểm tra migration và chính sách audit trên database đã cập nhật:
+`Get-Content database/tests/23_tv1_audit_hardening_test.sql | docker compose exec -T db psql -U biochar -d edge_aiot_biochar`
 
 ## Danh mục chung (`ref`)
 | Phương thức | Đường dẫn | Quyền | Mô tả |

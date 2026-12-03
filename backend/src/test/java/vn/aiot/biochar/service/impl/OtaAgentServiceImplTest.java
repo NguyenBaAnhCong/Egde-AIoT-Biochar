@@ -23,8 +23,9 @@ import vn.aiot.biochar.wrapper.DeploymentProgress;
 class OtaAgentServiceImplTest {
 
     private final IOtaDeploymentDao deploymentDao = mock(IOtaDeploymentDao.class);
+    private final Tv6Fixtures.ImmediateTransactions transactions = new Tv6Fixtures.ImmediateTransactions();
     private final OtaAgentServiceImpl service = new OtaAgentServiceImpl(deploymentDao, mock(IEdgeDeviceDao.class),
-            mock(IOtaDeploymentService.class), new Tv6Fixtures.ImmediateTransactions());
+            mock(IOtaDeploymentService.class), transactions);
 
     private void current(UUID id, String status, String progress, Boolean integrityOk, Boolean compatibilityOk) {
         when(deploymentDao.lockStatus(id)).thenReturn(Optional.of(status));
@@ -96,12 +97,15 @@ class OtaAgentServiceImplTest {
     @Test
     void activationAfterVerifyForcesFullProgress() {
         UUID id = UUID.randomUUID();
+        UUID apiKeyId = UUID.randomUUID();
         current(id, "VERIFY", "95", true, true);
         when(deploymentDao.updateProgress(eq(id), any())).thenReturn(1);
 
-        service.report(id, new DeploymentProgressRequest("active", null, null, null, null, null), null);
+        service.report(id, new DeploymentProgressRequest("active", null, null, null, null, null), apiKeyId);
 
         verify(deploymentDao).updateProgress(id,
                 new DeploymentProgress("ACTIVE", new BigDecimal("100"), null, null, null));
+        assertEquals(apiKeyId, transactions.gatewayActorId());
+        assertEquals("tv6-ota-agent-update", transactions.gatewayReason());
     }
 }

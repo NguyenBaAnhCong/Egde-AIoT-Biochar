@@ -28,4 +28,13 @@ public final class Tv6Actor {
         }
         return null;
     }
+
+    public static UUID apiKeyId() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return null;
+        }
+        Object principal = authentication.getPrincipal();
+        return principal instanceof ApiKeyPrincipal apiKey ? apiKey.id() : null;
+    }
 }

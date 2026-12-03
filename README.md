@@ -1,10 +1,15 @@
-# Edge-AIoT Biochar Platform
+# Edge-AIoT Biochar: AIoT Platform for Soil Health and Biochar
 
-An AIoT platform for monitoring soil and biochar workflows, managing sensor data, evaluating
-data quality, and supporting embedded machine-learning models and over-the-air (OTA) updates.
+An academic AIoT platform prototype for monitoring soil and biochar workflows, managing sensor
+data, evaluating data quality, and supporting embedded machine-learning models and
+over-the-air (OTA) updates.
 
 The application combines a Java backend with a lightweight browser interface. Optional edge
 components support simulated gateway ingestion and ML experimentation.
+
+> **Simulation scope:** readings, dashboard metrics, ML examples, and gateway/OTA workflows use
+> simulated or demo data. This project has not been validated with physical sensor hardware or
+> field measurements; demo results must not be presented as field validation.
 
 ## Technology
 
@@ -146,18 +151,58 @@ secrets in production.
 
 ## Tests and validation
 
-Run backend tests from the repository root:
+Run these commands from the repository root. Start the local PostgreSQL service first when a
+test needs the project database:
 
 ```powershell
-mvn -f backend/pom.xml test
+docker compose up -d db
+docker compose ps
 ```
 
-Run the simulator tests:
+Run the complete Java backend test suite:
 
 ```powershell
-Push-Location gateway-simulator
+mvn -f .\backend\pom.xml test
+```
+
+Check syntax for the browser JavaScript modules:
+
+```powershell
+Get-ChildItem .\backend\src\main\resources\static\assets\js\*.js | ForEach-Object {
+    node --check $_.FullName
+    if ($LASTEXITCODE -ne 0) {
+        throw "JavaScript syntax check failed: $($_.FullName)"
+    }
+}
+```
+
+Run the gateway simulator unit tests:
+
+```powershell
+Push-Location .\gateway-simulator
 npm test
 Pop-Location
+```
+
+Run the database regression scripts after migrations and demo seed data are available. These
+scripts use transactions and roll back their test changes; run them only against a local
+development database:
+
+```powershell
+$databaseTests = @(
+    '.\database\tests\21_tv6_ml_ota_rules_test.sql',
+    '.\database\tests\22_tv4_missing_sensor_dataset_guard_test.sql',
+    '.\database\tests\23_tv1_audit_hardening_test.sql'
+)
+
+foreach ($test in $databaseTests) {
+    Write-Output "Running $test"
+    Get-Content $test |
+        docker compose exec -T db psql -v ON_ERROR_STOP=1 -U biochar -d edge_aiot_biochar
+    if ($LASTEXITCODE -ne 0) {
+        throw "Database test failed: $test"
+    }
+}
 ```
 
 Validate the Compose configuration, including the optional simulator:

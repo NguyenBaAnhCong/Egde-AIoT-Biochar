@@ -13,7 +13,10 @@
 .modal-wide { max-width: 860px; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface); }
 .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.modal-body.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
 .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.modal-body .modal-foot { grid-column: 1 / -1; }
+.section-title { margin: 0 0 12px; font-size: 1.15rem; }
 .checks-col { display: flex; flex-direction: column; gap: 6px; }
 .roles-layout { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: start; }
 .role-item { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); cursor: pointer; font: inherit; margin-bottom: 8px; }

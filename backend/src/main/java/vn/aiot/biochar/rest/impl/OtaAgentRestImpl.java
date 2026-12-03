@@ -44,7 +44,7 @@ public class OtaAgentRestImpl implements IOtaAgentRest {
     @PreAuthorize("hasAuthority('SCOPE_ota.update')")
     public ApiResponse<OtaDeploymentDetailDto> report(
             @PathVariable UUID deploymentId, @Valid @RequestBody DeploymentProgressRequest request) {
-        return ApiResponse.of(agentService.report(deploymentId, request, Tv6Actor.userId()));
+        return ApiResponse.of(agentService.report(deploymentId, request, Tv6Actor.apiKeyId()));
     }
 
     @Override
@@ -52,6 +52,6 @@ public class OtaAgentRestImpl implements IOtaAgentRest {
     @PreAuthorize("hasAuthority('SCOPE_ota.update')")
     public ApiResponse<OtaDeploymentDetailDto> rollbackResult(
             @PathVariable UUID deploymentId, @Valid @RequestBody RollbackResultRequest request) {
-        return ApiResponse.of(agentService.completeRollback(deploymentId, request, Tv6Actor.userId()));
+        return ApiResponse.of(agentService.completeRollback(deploymentId, request, Tv6Actor.apiKeyId()));
     }
 }

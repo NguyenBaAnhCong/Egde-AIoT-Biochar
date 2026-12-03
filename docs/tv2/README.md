@@ -6,7 +6,8 @@
 
 - Device map and gateway/node/sensor inventory.
 - Sensor readings and monitoring filters.
-- Gateway reading ingestion with the `iot.ingest` API-key scope.
+- Device inventory, readings, and node-config GET endpoints accept the read-only
+  `iot.read` API-key scope; gateway reading ingestion uses `iot.ingest`.
 - Sensor configuration and calibration workflows.
 
 ## Integrated code

@@ -165,7 +165,9 @@ public class JdbcAuditDao implements AuditDao {
         List<AccessCounts> access = jdbcTemplate.query("""
                 SELECT count(*) FILTER (WHERE action = 'LOGIN')::int AS logins,
                        count(*) FILTER (WHERE action = 'LOGIN_FAILED')::int AS failed_logins,
-                       count(*) FILTER (WHERE status_code IN (401, 403) AND action = 'API_CALL')::int AS denied_calls
+                       count(*) FILTER (
+                           WHERE status_code IN (401, 403)
+                             AND action IN ('API_CALL', 'EXPORT', 'DOWNLOAD'))::int AS denied_calls
                   FROM audit.access_logs
                  WHERE occurred_at > now() - interval '24 hours'
                 """, (rs, row) -> new AccessCounts(

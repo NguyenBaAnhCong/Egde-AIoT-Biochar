@@ -12,7 +12,7 @@ public interface IOtaAgentService {
 
     Optional<OtaAgentTaskDto> next(String gatewayCode);
 
-    OtaDeploymentDetailDto report(UUID deploymentId, DeploymentProgressRequest request, UUID actorId);
+    OtaDeploymentDetailDto report(UUID deploymentId, DeploymentProgressRequest request, UUID apiKeyId);
 
-    OtaDeploymentDetailDto completeRollback(UUID deploymentId, RollbackResultRequest request, UUID actorId);
+    OtaDeploymentDetailDto completeRollback(UUID deploymentId, RollbackResultRequest request, UUID apiKeyId);
 }

@@ -35,14 +35,14 @@ public class JdbcAccessLogDao implements AccessLogDao {
 
     @Override
     public void recordApiCall(
-            UUID userId, UUID apiKeyId, String resource, String method, int status,
+            UUID userId, UUID apiKeyId, String action, String resource, String method, int status,
             String ipAddress, String userAgent) {
         try {
             jdbcTemplate.update("""
                     INSERT INTO audit.access_logs
                         (user_id, api_key_id, action, resource, http_method, status_code, ip_address, user_agent)
-                    VALUES (?, ?, 'API_CALL', ?, ?, ?, ?::inet, ?)
-                    """, userId, apiKeyId, resource, method, status, ipAddress, userAgent);
+                    VALUES (?, ?, ?, ?, ?, ?, ?::inet, ?)
+                    """, userId, apiKeyId, action, resource, method, status, ipAddress, userAgent);
         } catch (RuntimeException exception) {
             log.warn("Không ghi được access_logs cho {} {}", method, resource, exception);
         }

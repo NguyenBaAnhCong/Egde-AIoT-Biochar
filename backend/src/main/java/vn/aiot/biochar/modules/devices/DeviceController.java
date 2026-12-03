@@ -33,14 +33,14 @@ public class DeviceController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAuthority('iot.read')")
+    @PreAuthorize("hasAnyAuthority('iot.read', 'SCOPE_iot.read')")
     public ApiResponse<DeviceList> listDevices() {
         List<Map<String, Object>> devices = deviceService.listDevices();
         return ApiResponse.of(new DeviceList(devices.size(), devices));
     }
 
     @GetMapping("/readings")
-    @PreAuthorize("hasAuthority('iot.read')")
+    @PreAuthorize("hasAnyAuthority('iot.read', 'SCOPE_iot.read')")
     public ApiResponse<ReadingList> listReadings(
             @RequestParam(required = false) UUID node_id,
             @RequestParam(required = false) UUID sensor_id,
@@ -53,7 +53,7 @@ public class DeviceController {
     }
 
     @GetMapping("/nodes/{nodeId}/configs")
-    @PreAuthorize("hasAuthority('iot.read')")
+    @PreAuthorize("hasAnyAuthority('iot.read', 'SCOPE_iot.read')")
     public ApiResponse<ConfigList> listConfigs(@PathVariable UUID nodeId) {
         List<Map<String, Object>> configs = deviceService.listConfigs(nodeId);
         return ApiResponse.of(new ConfigList(nodeId, configs.size(), configs));

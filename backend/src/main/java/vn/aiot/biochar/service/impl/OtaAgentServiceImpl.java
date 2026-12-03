@@ -51,9 +51,9 @@ public class OtaAgentServiceImpl implements IOtaAgentService {
     }
 
     @Override
-    public OtaDeploymentDetailDto report(UUID deploymentId, DeploymentProgressRequest request, UUID actorId) {
+    public OtaDeploymentDetailDto report(UUID deploymentId, DeploymentProgressRequest request, UUID apiKeyId) {
         DeploymentProgress reported = Tv6Mapper.toProgress(request);
-        return transactions.execute(actorId, "tv6-ota-agent-update", () -> {
+        return transactions.executeAsGateway(apiKeyId, "tv6-ota-agent-update", () -> {
             deploymentDao.lockStatus(deploymentId).orElseThrow(() -> AppException.notFound(DEPLOYMENT_NOT_FOUND));
             OtaDeployment current = deploymentDao.findById(deploymentId)
                     .orElseThrow(() -> AppException.notFound(DEPLOYMENT_NOT_FOUND));
@@ -126,13 +126,14 @@ public class OtaAgentServiceImpl implements IOtaAgentService {
     }
 
     @Override
-    public OtaDeploymentDetailDto completeRollback(UUID deploymentId, RollbackResultRequest request, UUID actorId) {
+    public OtaDeploymentDetailDto completeRollback(
+            UUID deploymentId, RollbackResultRequest request, UUID apiKeyId) {
         String message = request.message();
         if (message == null || message.isBlank()) {
             throw AppException.badRequest("Cần thông điệp kết quả rollback.");
         }
         boolean success = Boolean.TRUE.equals(request.success());
-        return transactions.execute(actorId, "tv6-ota-rollback-result", () -> {
+        return transactions.executeAsGateway(apiKeyId, "tv6-ota-rollback-result", () -> {
             deploymentDao.lockStatus(deploymentId).orElseThrow(() -> AppException.notFound(DEPLOYMENT_NOT_FOUND));
             OtaDeployment deployment = deploymentDao.findById(deploymentId)
                     .orElseThrow(() -> AppException.notFound(DEPLOYMENT_NOT_FOUND));

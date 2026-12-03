@@ -40,6 +40,9 @@ final class Tv6Fixtures {
     }
 
     static final class ImmediateTransactions extends UserTransactionService {
+        private UUID gatewayActorId;
+        private String gatewayReason;
+
         ImmediateTransactions() {
             super(null, null);
         }
@@ -47,6 +50,21 @@ final class Tv6Fixtures {
         @Override
         public <T> T execute(UUID userId, String reason, Supplier<T> operation) {
             return operation.get();
+        }
+
+        @Override
+        public <T> T executeAsGateway(UUID apiKeyId, String reason, Supplier<T> operation) {
+            gatewayActorId = apiKeyId;
+            gatewayReason = reason;
+            return operation.get();
+        }
+
+        UUID gatewayActorId() {
+            return gatewayActorId;
+        }
+
+        String gatewayReason() {
+            return gatewayReason;
         }
     }
 }

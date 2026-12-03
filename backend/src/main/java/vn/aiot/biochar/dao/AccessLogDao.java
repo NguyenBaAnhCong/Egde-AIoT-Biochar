@@ -8,6 +8,6 @@ public interface AccessLogDao {
         UUID userId, String action, String resource, String ipAddress, String userAgent, int status);
 
     void recordApiCall(
-        UUID userId, UUID apiKeyId, String resource, String method, int status,
+        UUID userId, UUID apiKeyId, String action, String resource, String method, int status,
         String ipAddress, String userAgent);
 }
