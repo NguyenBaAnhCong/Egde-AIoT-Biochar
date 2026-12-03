@@ -16,6 +16,8 @@ const state = {
   userQuery: '',
   generatedKey: null,
   renderId: 0,
+  deviceMapPoints: { gateways: [], nodes: [] },
+  deviceMap: null,
   readingFilters: { sensor_id: '', from: '', to: '', limit: '100' },
 };
 
@@ -204,16 +206,69 @@ function loadingPage() {
   return '<div class="spinner-full"><span class="spinner" aria-label="Đang tải"></span></div>';
 }
 
+function destroyDevicesMap() {
+  if (state.deviceMap) {
+    state.deviceMap.remove();
+    state.deviceMap = null;
+  }
+}
+
+function validCoordinate(latitude, longitude) {
+  if (latitude == null || longitude == null || latitude === '' || longitude === '') return false;
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon)
+    && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+}
+
+function initDevicesMap() {
+  const container = document.querySelector('#devices-map');
+  if (!container || !window.L) return;
+  const { gateways, nodes } = state.deviceMapPoints;
+  const points = [...gateways, ...nodes];
+  if (!points.length) return;
+
+  const map = window.L.map(container, { scrollWheelZoom: false });
+  state.deviceMap = map;
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors', maxZoom: 19,
+  }).addTo(map);
+  const bounds = [];
+  const gatewayIcon = window.L.divIcon({
+    className: 'leaflet-device-icon gateway-icon', html: '<span><b>G</b></span>', iconSize: [34, 34], iconAnchor: [17, 17],
+  });
+  const nodeIcon = window.L.divIcon({
+    className: 'leaflet-device-icon node-icon', html: '<span><b>N</b></span>', iconSize: [30, 30], iconAnchor: [15, 15],
+  });
+  gateways.forEach((gateway) => {
+    const marker = window.L.marker([gateway.latitude, gateway.longitude], { icon: gatewayIcon })
+      .addTo(map)
+      .bindPopup(`<strong>Gateway ${escapeHtml(gateway.code)}</strong><br>${escapeHtml(gateway.model || '—')}<br><span class="small">${numberText(gateway.latitude, 6)}, ${numberText(gateway.longitude, 6)}</span>`);
+    bounds.push(marker.getLatLng());
+  });
+  nodes.forEach((node) => {
+    const marker = window.L.marker([node.latitude, node.longitude], { icon: nodeIcon })
+      .addTo(map)
+      .bindPopup(`<strong>Node ${escapeHtml(node.code)}</strong><br>Gateway: ${escapeHtml(node.gatewayCode || '—')}<br>Ô: ${escapeHtml(node.plotCode || 'Chưa gán ô')}<br><span class="small">${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}</span>`);
+    bounds.push(marker.getLatLng());
+  });
+  map.fitBounds(window.L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 17 });
+}
+
 async function navigate(pageId) {
   const allowedPages = visiblePages();
   const page = allowedPages.find((item) => item.id === pageId) || allowedPages[0];
   if (!page) return;
+  destroyDevicesMap();
   state.page = page.id;
   const renderId = ++state.renderId;
   renderShell(loadingPage(), page.title);
   try {
     const content = await renderPage(page.id);
-    if (renderId === state.renderId) renderShell(content, page.title);
+    if (renderId === state.renderId) {
+      renderShell(content, page.title);
+      if (page.id === 'devices') initDevicesMap();
+    }
   } catch (error) {
     if (!state.user) {
       renderLogin();
@@ -279,26 +334,23 @@ async function renderDevices() {
   const nodes = [...new Map(data.devices
     .filter((device) => device.node_id)
     .map((device) => [device.node_id, device])).values()];
-  const locatedNodes = nodes.filter((node) => {
-    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
-    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
-    return Number.isFinite(latitude) && Number.isFinite(longitude);
-  });
-  const latitudes = locatedNodes.map((node) => Number(node.node_latitude ?? node.gateway_latitude));
-  const longitudes = locatedNodes.map((node) => Number(node.node_longitude ?? node.gateway_longitude));
-  const minLat = Math.min(...latitudes);
-  const maxLat = Math.max(...latitudes);
-  const minLon = Math.min(...longitudes);
-  const maxLon = Math.max(...longitudes);
-  const markers = locatedNodes.map((node) => {
-    const latitude = Number(node.node_latitude ?? node.gateway_latitude);
-    const longitude = Number(node.node_longitude ?? node.gateway_longitude);
-    const left = 8 + ((longitude - minLon) / (maxLon - minLon || 1)) * 84;
-    const top = 8 + ((maxLat - latitude) / (maxLat - minLat || 1)) * 84;
-    return `<a class="iot-map-marker" style="left:${left}%;top:${top}%" title="${escapeHtml(node.node_code)}"
-      href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}"
-      target="_blank" rel="noopener noreferrer">${escapeHtml(node.node_code)}</a>`;
-  }).join('');
+  const gateways = [...new Map(data.devices
+    .filter((device) => validCoordinate(device.gateway_latitude, device.gateway_longitude))
+    .map((device) => [device.gateway_id, {
+      code: device.gateway_code,
+      model: device.gateway_model,
+      latitude: Number(device.gateway_latitude),
+      longitude: Number(device.gateway_longitude),
+    }])).values()];
+  const locatedNodes = nodes.filter((node) => validCoordinate(node.node_latitude, node.node_longitude));
+  const locatedNodePoints = locatedNodes.map((node) => ({
+    code: node.node_code,
+    gatewayCode: node.gateway_code,
+    plotCode: node.plot_code,
+    latitude: Number(node.node_latitude),
+    longitude: Number(node.node_longitude),
+  }));
+  state.deviceMapPoints = { gateways, nodes: locatedNodePoints };
   const rows = data.devices.map((device) => {
     const latitude = device.node_latitude ?? device.gateway_latitude;
     const longitude = device.node_longitude ?? device.gateway_longitude;
@@ -320,10 +372,11 @@ async function renderDevices() {
     <div class="page-header"><div><h1>Bản đồ thiết bị</h1><p class="muted">${nodes.length} node · ${data.count} bản ghi thiết bị</p></div>
       <div class="page-actions"><button class="btn" data-action="refresh-page">Làm mới</button></div></div>
     <article class="card">
-      <div class="card-head"><div><h2>Vị trí node tương đối</h2><p class="small muted">Vị trí dựa trên tọa độ GPS đã lưu; chọn một điểm để mở vị trí trên OpenStreetMap.</p></div></div>
-      ${locatedNodes.length
-        ? `<div class="iot-map">${markers}</div>`
-        : '<div class="empty muted">Chưa có node nào được gán tọa độ GPS.</div>'}
+      <div class="card-head"><div><h2>Vị trí gateway và node</h2><p class="small muted">Chỉ hiển thị các gateway/node có tọa độ GPS hợp lệ.</p></div></div>
+      ${gateways.length || locatedNodePoints.length
+        ? `<div id="devices-map" class="iot-map" role="application" aria-label="Bản đồ gateway và node"></div>
+          <div class="map-legend"><span><i class="map-legend-marker gateway-legend">G</i> Gateway (${gateways.length})</span><span><i class="map-legend-marker node-legend">N</i> Node (${locatedNodePoints.length})</span></div>`
+        : '<div class="empty muted">Chưa có gateway hoặc node nào được gán tọa độ GPS hợp lệ.</div>'}
     </article>
     <article class="card"><div class="card-head"><h2>Gateway, node và cảm biến</h2></div>
       <div class="table-wrap"><table class="table"><thead><tr>

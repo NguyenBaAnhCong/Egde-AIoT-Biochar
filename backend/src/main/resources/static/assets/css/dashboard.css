@@ -88,33 +88,55 @@ input:not([type=checkbox]):not([type=radio]):focus, select:focus, textarea:focus
 .tv5-chart-detail h3 { margin: 0; font-size: .95rem; }
 .tv5-chart-detail .table { font-size: .85rem; }
 .iot-map {
-  position: relative;
-  min-height: 320px;
+  min-height: 420px;
   overflow: hidden;
   border: 1px solid #dfe9e2;
   border-radius: 12px;
-  background-color: #f7fbf8;
-  background-image: linear-gradient(#e7efe9 1px, transparent 1px), linear-gradient(90deg, #e7efe9 1px, transparent 1px);
-  background-size: 40px 40px;
 }
-.iot-map-marker {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  max-width: 120px;
-  overflow: hidden;
-  padding: 5px 9px;
-  border: 2px solid #fff;
-  border-radius: 999px;
-  background: var(--primary);
-  box-shadow: 0 2px 8px #183d2870;
+
+.leaflet-device-icon {
+  border: 0;
   color: #fff;
-  font-size: .76rem;
   font-weight: 700;
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: center;
 }
-.iot-map-marker:hover { background: var(--primary-dark); color: #fff; }
+.leaflet-device-icon span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 2px 5px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+  line-height: 24px;
+}
+.leaflet-device-icon span b { transform: rotate(45deg); }
+.gateway-icon span { background: #1f7a4d; }
+.node-icon span { background: #2563a6; }
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: .75rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.map-legend-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: .35rem;
+  border-radius: 50%;
+  color: #fff;
+  font-style: normal;
+  font-weight: 700;
+}
+.gateway-legend { background: #1f7a4d; }
+.node-legend { background: #2563a6; }
 @media (max-width: 1050px) {
   .tv5-chart-layout.has-selection { grid-template-columns: minmax(0, 1fr); }
 }
