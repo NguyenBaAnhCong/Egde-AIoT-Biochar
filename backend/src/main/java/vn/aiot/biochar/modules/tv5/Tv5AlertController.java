@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.modules.auth.AppUser;
+import vn.aiot.biochar.dto.request.Tv5AlertRuleRequest;
+import vn.aiot.biochar.dto.request.Tv5AlertStatusRequest;
+import vn.aiot.biochar.dto.request.Tv5EvaluateAlertsRequest;
+import vn.aiot.biochar.dto.request.Tv5RecommendationStatusRequest;
 
 @RestController
 @RequestMapping("/api/v1/tv5")
@@ -55,7 +59,7 @@ public class Tv5AlertController {
     public ApiResponse<Map<String, Object>> patchAlert(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID alertId,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5AlertStatusRequest body) {
         return ApiResponse.of(alertService.changeAlert(actor.id(), alertId, body));
     }
 
@@ -64,7 +68,7 @@ public class Tv5AlertController {
     public ApiResponse<Map<String, Object>> changeRecommendation(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID recommendationId,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5RecommendationStatusRequest body) {
         return ApiResponse.of(alertService.changeRecommendation(actor.id(), recommendationId, body));
     }
 
@@ -73,7 +77,7 @@ public class Tv5AlertController {
     @PreAuthorize("hasAuthority('alert.write')")
     public ApiResponse<Map<String, Object>> createRule(
             @AuthenticationPrincipal AppUser actor,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5AlertRuleRequest body) {
         return ApiResponse.of(alertService.createRule(actor.id(), body));
     }
 
@@ -82,7 +86,7 @@ public class Tv5AlertController {
     public ApiResponse<Map<String, Object>> updateRule(
             @AuthenticationPrincipal AppUser actor,
             @PathVariable UUID ruleId,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5AlertRuleRequest body) {
         return ApiResponse.of(alertService.updateRule(actor.id(), ruleId, body));
     }
 
@@ -90,7 +94,7 @@ public class Tv5AlertController {
     @PreAuthorize("hasAuthority('alert.write')")
     public ApiResponse<Map<String, Object>> evaluate(
             @AuthenticationPrincipal AppUser actor,
-            @RequestBody(required = false) Map<String, Object> body) {
-        return ApiResponse.of(alertService.evaluate(actor.id(), body == null ? null : body.get("at")));
+            @RequestBody(required = false) Tv5EvaluateAlertsRequest body) {
+        return ApiResponse.of(alertService.evaluate(actor.id(), body == null ? null : body.at()));
     }
 }

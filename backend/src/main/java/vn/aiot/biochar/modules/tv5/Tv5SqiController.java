@@ -16,6 +16,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.aiot.biochar.common.api.ApiResponse;
 import vn.aiot.biochar.modules.auth.AppUser;
+import vn.aiot.biochar.dto.request.Tv5CalculateSqiRequest;
+import vn.aiot.biochar.dto.request.Tv5SqiDefinitionRequest;
+import vn.aiot.biochar.dto.response.Tv5SqiDefinitionCreated;
 
 @RestController
 @RequestMapping("/api/v1/tv5/sqi")
@@ -64,9 +67,9 @@ public class Tv5SqiController {
     @PostMapping("/definitions")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('sqi.write')")
-    public ApiResponse<Map<String, Object>> createDefinition(
+    public ApiResponse<Tv5SqiDefinitionCreated> createDefinition(
             @AuthenticationPrincipal AppUser actor,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5SqiDefinitionRequest body) {
         return ApiResponse.of(sqiService.createDefinition(actor.id(), body));
     }
 
@@ -81,7 +84,7 @@ public class Tv5SqiController {
     @PreAuthorize("hasAuthority('sqi.write')")
     public ApiResponse<Map<String, Object>> calculate(
             @AuthenticationPrincipal AppUser actor,
-            @RequestBody Map<String, Object> body) {
+            @RequestBody Tv5CalculateSqiRequest body) {
         return ApiResponse.of(sqiService.calculate(
                 actor.id(), body, actor.permissions().contains("dataset.write")));
     }

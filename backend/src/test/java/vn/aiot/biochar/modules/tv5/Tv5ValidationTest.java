@@ -8,8 +8,27 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vn.aiot.biochar.common.exception.AppException;
+import tools.jackson.databind.json.JsonMapper;
+import vn.aiot.biochar.dto.request.Tv5AlertRuleRequest;
+import vn.aiot.biochar.dto.request.Tv5AlertStatusRequest;
+import vn.aiot.biochar.dto.request.Tv5ReportRequest;
+import vn.aiot.biochar.dto.request.Tv5SqiDefinitionRequest;
+import vn.aiot.biochar.dto.response.Tv5ReportCreated;
+import vn.aiot.biochar.dto.response.Tv5SqiDefinitionCreated;
 
 class Tv5ValidationTest {
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    @Test
+    void keepsResponseFieldNamesUsedByTheBrowser() {
+        UUID id = UUID.randomUUID();
+        var report = json.readTree(json.writeValueAsString(new Tv5ReportCreated(id, "READY")));
+        var definition = json.readTree(json.writeValueAsString(new Tv5SqiDefinitionCreated(id)));
+
+        assertEquals(id.toString(), report.path("report_id").asText());
+        assertEquals("READY", report.path("status").asText());
+        assertEquals(id.toString(), definition.path("definition_id").asText());
+    }
 
     @Test
     void rejectsSqiClassificationRangesWithAGapBeforeDatabaseAccess() {
@@ -17,7 +36,7 @@ class Tv5ValidationTest {
 
         AppException exception = assertThrows(
                 AppException.class,
-                () -> service.createDefinition(UUID.randomUUID(), Map.of(
+                () -> service.createDefinition(UUID.randomUUID(), json.convertValue(Map.of(
                         "code", "SQI-TEST",
                         "name", "Invalid SQI classes",
                         "coverage", 80,
@@ -30,7 +49,7 @@ class Tv5ValidationTest {
                                 "weight", 1)),
                         "classes", List.of(
                                 Map.of("class_code", "VERY_GOOD", "min_value", 0, "max_value", 0.4),
-                                Map.of("class_code", "GOOD", "min_value", 0.5, "max_value", 1.0001)))));
+                                Map.of("class_code", "GOOD", "min_value", 0.5, "max_value", 1.0001))), Tv5SqiDefinitionRequest.class)));
 
         assertEquals(400, exception.status());
     }
@@ -42,7 +61,7 @@ class Tv5ValidationTest {
         AppException exception = assertThrows(
                 AppException.class,
                 () -> service.changeAlert(UUID.randomUUID(), UUID.randomUUID(),
-                        Map.of("status", "RESOLVED")));
+                        new Tv5AlertStatusRequest("RESOLVED", null)));
 
         assertEquals(400, exception.status());
     }
@@ -53,13 +72,13 @@ class Tv5ValidationTest {
 
         AppException exception = assertThrows(
                 AppException.class,
-                () -> service.createRule(UUID.randomUUID(), Map.of(
+                () -> service.createRule(UUID.randomUUID(), json.convertValue(Map.of(
                         "code", "DQ_RULE",
                         "name", "Unsupported source",
                         "source", "DATA_QUALITY",
                         "condition", "GT",
                         "severity", "HIGH",
-                        "high", 1)));
+                        "high", 1), Tv5AlertRuleRequest.class)));
 
         assertEquals(400, exception.status());
     }
@@ -70,12 +89,12 @@ class Tv5ValidationTest {
 
         AppException exception = assertThrows(
                 AppException.class,
-                () -> service.create(UUID.randomUUID(), Map.of(
+                () -> service.create(UUID.randomUUID(), json.convertValue(Map.of(
                         "type", "TECHNICAL",
                         "format", "PDF",
                         "experiment", UUID.randomUUID().toString(),
                         "from", "2026-03-02",
-                        "to", "2026-03-01")));
+                        "to", "2026-03-01"), Tv5ReportRequest.class)));
 
         assertEquals(400, exception.status());
     }

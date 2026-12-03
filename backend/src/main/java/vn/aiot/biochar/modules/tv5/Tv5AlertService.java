@@ -13,8 +13,11 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import vn.aiot.biochar.common.db.UserTransactionService;
 import vn.aiot.biochar.common.exception.AppException;
-import vn.aiot.biochar.dao.Tv5Dao;
-import vn.aiot.biochar.dao.Tv5Dao.AlertRule;
+import vn.aiot.biochar.dao.ITv5AlertDao;
+import vn.aiot.biochar.entity.Tv5AlertRule;
+import vn.aiot.biochar.dto.request.Tv5AlertRuleRequest;
+import vn.aiot.biochar.dto.request.Tv5AlertStatusRequest;
+import vn.aiot.biochar.dto.request.Tv5RecommendationStatusRequest;
 
 @Service
 public class Tv5AlertService {
@@ -34,10 +37,10 @@ public class Tv5AlertService {
             "ML", Set.of("ANOMALY"),
             "DEVICE", Set.of("OFFLINE"));
 
-    private final Tv5Dao tv5Dao;
+    private final ITv5AlertDao tv5Dao;
     private final UserTransactionService transactions;
 
-    public Tv5AlertService(Tv5Dao tv5Dao, UserTransactionService transactions) {
+    public Tv5AlertService(ITv5AlertDao tv5Dao, UserTransactionService transactions) {
         this.tv5Dao = tv5Dao;
         this.transactions = transactions;
     }
@@ -63,8 +66,8 @@ public class Tv5AlertService {
         return tv5Dao.alertRules();
     }
 
-    public Map<String, Object> createRule(UUID actorId, Map<String, Object> body) {
-        AlertRule rule = rule(body);
+    public Map<String, Object> createRule(UUID actorId, Tv5AlertRuleRequest body) {
+        Tv5AlertRule rule = rule(body);
         try {
             UUID id = transactions.execute(actorId, "Tạo luật cảnh báo", () -> tv5Dao.createAlertRule(rule, actorId));
             return tv5Dao.alertRule(id);
@@ -73,8 +76,8 @@ public class Tv5AlertService {
         }
     }
 
-    public Map<String, Object> updateRule(UUID actorId, UUID ruleId, Map<String, Object> body) {
-        AlertRule rule = rule(body);
+    public Map<String, Object> updateRule(UUID actorId, UUID ruleId, Tv5AlertRuleRequest body) {
+        Tv5AlertRule rule = rule(body);
         return transactions.execute(actorId, "Cập nhật luật cảnh báo", () -> {
             if (tv5Dao.alertRule(ruleId).isEmpty()) {
                 throw AppException.notFound("Không tìm thấy luật cảnh báo.");
@@ -90,12 +93,12 @@ public class Tv5AlertService {
         });
     }
 
-    public Map<String, Object> changeAlert(UUID actorId, UUID alertId, Map<String, Object> body) {
-        String status = requiredText(body.get("status"), "status", 16).toUpperCase(Locale.ROOT);
+    public Map<String, Object> changeAlert(UUID actorId, UUID alertId, Tv5AlertStatusRequest body) {
+        String status = requiredText(body.status(), "status", 16).toUpperCase(Locale.ROOT);
         if (!Set.of("ACK", "RESOLVED").contains(status)) {
             throw AppException.badRequest("Trạng thái chỉ được chuyển sang ACK hoặc RESOLVED.");
         }
-        String note = optionalText(body.get("note"), "note", 2000);
+        String note = optionalText(body.note(), "note", 2000);
         if ("RESOLVED".equals(status) && note == null) {
             throw AppException.badRequest("Cần ghi chú xử lý khi giải quyết cảnh báo.");
         }
@@ -108,8 +111,8 @@ public class Tv5AlertService {
     }
 
     public Map<String, Object> changeRecommendation(
-            UUID actorId, UUID recommendationId, Map<String, Object> body) {
-        String status = requiredText(body.get("status"), "status", 16).toUpperCase(Locale.ROOT);
+            UUID actorId, UUID recommendationId, Tv5RecommendationStatusRequest body) {
+        String status = requiredText(body.status(), "status", 16).toUpperCase(Locale.ROOT);
         if (!Set.of("ACCEPTED", "REJECTED", "DONE").contains(status)) {
             throw AppException.badRequest("Quyết định khuyến nghị không hợp lệ.");
         }
@@ -134,21 +137,21 @@ public class Tv5AlertService {
         return evaluate(null, null);
     }
 
-    private static AlertRule rule(Map<String, Object> body) {
-        String code = requiredText(body.get("code"), "code", 32).toUpperCase(Locale.ROOT);
+    private static Tv5AlertRule rule(Tv5AlertRuleRequest body) {
+        String code = requiredText(body.code(), "code", 32).toUpperCase(Locale.ROOT);
         if (!code.matches("[A-Z0-9_-]{1,32}")) {
             throw AppException.badRequest("Mã luật chỉ được gồm chữ in hoa, số, gạch dưới hoặc gạch ngang.");
         }
-        String name = requiredText(body.get("name"), "name", 255);
-        String source = requiredText(body.get("source"), "source", 16).toUpperCase(Locale.ROOT);
-        String condition = requiredText(body.get("condition"), "condition", 16).toUpperCase(Locale.ROOT);
-        String severity = requiredText(body.get("severity"), "severity", 8).toUpperCase(Locale.ROOT);
+        String name = requiredText(body.name(), "name", 255);
+        String source = requiredText(body.source(), "source", 16).toUpperCase(Locale.ROOT);
+        String condition = requiredText(body.condition(), "condition", 16).toUpperCase(Locale.ROOT);
+        String severity = requiredText(body.severity(), "severity", 8).toUpperCase(Locale.ROOT);
         if (!SOURCES.contains(source) || !CONDITIONS.get(source).contains(condition)
                 || !SEVERITIES.contains(severity)) {
             throw AppException.badRequest("Nguồn, điều kiện hoặc mức độ cảnh báo không hợp lệ.");
         }
 
-        String parameter = optionalText(body.get("parameter"), "parameter", 32);
+        String parameter = optionalText(body.parameter(), "parameter", 32);
         if ("SENSOR".equals(source)) {
             if (parameter == null || !SENSOR_PARAMETERS.contains(parameter.toUpperCase(Locale.ROOT))) {
                 throw AppException.badRequest("Cần chọn thông số cảm biến hợp lệ.");
@@ -158,9 +161,9 @@ public class Tv5AlertService {
             throw AppException.badRequest("Chỉ luật SENSOR có thông số cảm biến.");
         }
 
-        BigDecimal low = optionalDecimal(body.get("low"), "low");
-        BigDecimal high = optionalDecimal(body.get("high"), "high");
-        List<String> classes = classValues(body.get("classes"), condition);
+        BigDecimal low = optionalDecimal(body.low(), "low");
+        BigDecimal high = optionalDecimal(body.high(), "high");
+        List<String> classes = classValues(body.classes(), condition);
         if (("LT".equals(condition) && (low == null || high != null))
                 || ("GT".equals(condition) && (high == null || low != null))
                 || ("OUTSIDE".equals(condition)
@@ -172,12 +175,12 @@ public class Tv5AlertService {
             throw AppException.badRequest("Ngưỡng cảnh báo không phù hợp với điều kiện đã chọn.");
         }
 
-        int window = optionalInteger(body.get("windowMinutes"), 60, "windowMinutes");
-        int cooldown = optionalInteger(body.get("cooldownMinutes"), 360, "cooldownMinutes");
+        int window = optionalInteger(body.windowMinutes(), 60, "windowMinutes");
+        int cooldown = optionalInteger(body.cooldownMinutes(), 360, "cooldownMinutes");
         if (window < 1 || window > 10080 || cooldown < 0 || cooldown > 10080) {
             throw AppException.badRequest("Cửa sổ và thời gian chờ phải từ 0 đến 10.080 phút.");
         }
-        String category = optionalText(body.get("category"), "category", 32);
+        String category = optionalText(body.category(), "category", 32);
         if (category == null) {
             category = "OTHER";
         }
@@ -185,10 +188,10 @@ public class Tv5AlertService {
         if (!CATEGORIES.contains(category)) {
             throw AppException.badRequest("Nhóm khuyến nghị không hợp lệ.");
         }
-        String recommendation = optionalText(body.get("recommendation"), "recommendation", 2000);
-        UUID plotId = optionalUuid(body.get("plotId"), "plotId");
-        boolean active = body.get("active") == null || booleanValue(body.get("active"), "active");
-        return new AlertRule(code, name, source, parameter, condition, low, high, classes,
+        String recommendation = optionalText(body.recommendation(), "recommendation", 2000);
+        UUID plotId = optionalUuid(body.plotId(), "plotId");
+        boolean active = body.active() == null || body.active().isNull() || booleanValue(body.active(), "active");
+        return new Tv5AlertRule(code, name, source, parameter, condition, low, high, classes,
                 window, cooldown, severity, plotId, category, recommendation, active);
     }
 
@@ -244,17 +247,15 @@ public class Tv5AlertService {
         }
     }
 
-    private static int optionalInteger(Object value, int fallback, String field) {
+    private static int optionalInteger(BigDecimal value, int fallback, String field) {
         if (value == null) {
             return fallback;
         }
-        if (value instanceof Number number && number.doubleValue() == number.intValue()) {
-            return number.intValue();
+        try {
+            return value.intValueExact();
+        } catch (ArithmeticException exception) {
+            throw AppException.badRequest(field + " phải là số nguyên.");
         }
-        if (value instanceof String text) {
-            return parseInteger(text, fallback, field);
-        }
-        throw AppException.badRequest(field + " phải là số nguyên.");
     }
 
     private static String requiredText(Object value, String field, int maxLength) {
@@ -306,9 +307,9 @@ public class Tv5AlertService {
         }
     }
 
-    private static boolean booleanValue(Object value, String field) {
-        if (value instanceof Boolean result) {
-            return result;
+    private static boolean booleanValue(tools.jackson.databind.JsonNode value, String field) {
+        if (value.isBoolean()) {
+            return value.asBoolean();
         }
         throw AppException.badRequest(field + " phải là true hoặc false.");
     }
