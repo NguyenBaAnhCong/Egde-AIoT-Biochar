@@ -221,6 +221,19 @@ function validCoordinate(latitude, longitude) {
     && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
 }
 
+function deviceCoordinate(device, includeGateway = true) {
+  if (validCoordinate(device.node_latitude, device.node_longitude)) {
+    return { latitude: device.node_latitude, longitude: device.node_longitude, source: 'node' };
+  }
+  if (validCoordinate(device.plot_latitude, device.plot_longitude)) {
+    return { latitude: device.plot_latitude, longitude: device.plot_longitude, source: 'plot' };
+  }
+  if (includeGateway && validCoordinate(device.gateway_latitude, device.gateway_longitude)) {
+    return { latitude: device.gateway_latitude, longitude: device.gateway_longitude, source: 'gateway' };
+  }
+  return { latitude: null, longitude: null, source: 'none' };
+}
+
 function initDevicesMap() {
   const container = document.querySelector('#devices-map');
   if (!container || !window.L) return;
@@ -249,7 +262,7 @@ function initDevicesMap() {
   nodes.forEach((node) => {
     const marker = window.L.marker([node.latitude, node.longitude], { icon: nodeIcon })
       .addTo(map)
-      .bindPopup(`<strong>Node ${escapeHtml(node.code)}</strong><br>Gateway: ${escapeHtml(node.gatewayCode || '—')}<br>Ô: ${escapeHtml(node.plotCode || 'Chưa gán ô')}<br><span class="small">${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}</span>`);
+      .bindPopup(`<strong>Node ${escapeHtml(node.code)}</strong><br>Gateway: ${escapeHtml(node.gatewayCode || '—')}<br>Ô: ${escapeHtml(node.plotCode || 'Chưa gán ô')}<br>${node.coordinateSource === 'plot' ? '<span class="small">Đang dùng tọa độ ô thí nghiệm</span><br>' : ''}<span class="small">${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}</span>`);
     bounds.push(marker.getLatLng());
   });
   map.fitBounds(window.L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 17 });
@@ -342,18 +355,22 @@ async function renderDevices() {
       latitude: Number(device.gateway_latitude),
       longitude: Number(device.gateway_longitude),
     }])).values()];
-  const locatedNodes = nodes.filter((node) => validCoordinate(node.node_latitude, node.node_longitude));
-  const locatedNodePoints = locatedNodes.map((node) => ({
+  const locatedNodes = nodes
+    .map((node) => ({ node, coordinate: deviceCoordinate(node, false) }))
+    .filter(({ coordinate }) => validCoordinate(coordinate.latitude, coordinate.longitude));
+  const locatedNodePoints = locatedNodes.map(({ node, coordinate }) => ({
     code: node.node_code,
     gatewayCode: node.gateway_code,
     plotCode: node.plot_code,
-    latitude: Number(node.node_latitude),
-    longitude: Number(node.node_longitude),
+    coordinateSource: coordinate.source,
+    latitude: Number(coordinate.latitude),
+    longitude: Number(coordinate.longitude),
   }));
   state.deviceMapPoints = { gateways, nodes: locatedNodePoints };
   const rows = data.devices.map((device) => {
-    const latitude = device.node_latitude ?? device.gateway_latitude;
-    const longitude = device.node_longitude ?? device.gateway_longitude;
+    const coordinate = deviceCoordinate(device);
+    const latitude = coordinate.latitude;
+    const longitude = coordinate.longitude;
     const location = latitude != null && longitude != null
       ? `<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(latitude)}&mlon=${encodeURIComponent(longitude)}" target="_blank" rel="noopener noreferrer">${numberText(latitude, 6)}, ${numberText(longitude, 6)}</a>`
       : '—';
@@ -372,7 +389,7 @@ async function renderDevices() {
     <div class="page-header"><div><h1>Bản đồ thiết bị</h1><p class="muted">${nodes.length} node · ${data.count} bản ghi thiết bị</p></div>
       <div class="page-actions"><button class="btn" data-action="refresh-page">Làm mới</button></div></div>
     <article class="card">
-      <div class="card-head"><div><h2>Vị trí gateway và node</h2><p class="small muted">Chỉ hiển thị các gateway/node có tọa độ GPS hợp lệ.</p></div></div>
+      <div class="card-head"><div><h2>Vị trí gateway và node</h2><p class="small muted">Node dùng GPS riêng; nếu chưa có, dùng tọa độ ô thí nghiệm làm vị trí đại diện.</p></div></div>
       ${gateways.length || locatedNodePoints.length
         ? `<div id="devices-map" class="iot-map" role="application" aria-label="Bản đồ gateway và node"></div>
           <div class="map-legend"><span><i class="map-legend-marker gateway-legend">G</i> Gateway (${gateways.length})</span><span><i class="map-legend-marker node-legend">N</i> Node (${locatedNodePoints.length})</span></div>`

@@ -31,6 +31,7 @@ public class JdbcDeviceDao implements DeviceDao {
                        g.status AS gateway_status, g.last_seen_at AS gateway_last_seen_at,
                        n.node_id, n.node_code, n.plot_id, p.plot_code, n.mcu_model,
                        n.latitude AS node_latitude, n.longitude AS node_longitude,
+                       p.latitude AS plot_latitude, p.longitude AS plot_longitude,
                        n.status AS node_status, n.last_seen_at AS node_last_seen_at, n.battery_v,
                        s.sensor_id, s.sensor_code, s.sensor_model, s.measured_parameters,
                        s.status AS sensor_status
