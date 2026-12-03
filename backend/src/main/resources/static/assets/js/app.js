@@ -18,7 +18,7 @@ const state = {
   renderId: 0,
   deviceMapPoints: { gateways: [], nodes: [] },
   deviceMap: null,
-  readingFilters: { sensor_id: '', from: '', to: '', limit: '100' },
+  readingFilters: { node_id: '', sensor_id: '', from: '', to: '', limit: '100' },
 };
 
 const root = document.querySelector('#root');
@@ -262,7 +262,7 @@ function initDevicesMap() {
   nodes.forEach((node) => {
     const marker = window.L.marker([node.latitude, node.longitude], { icon: nodeIcon })
       .addTo(map)
-      .bindPopup(`<strong>Node ${escapeHtml(node.code)}</strong><br>Gateway: ${escapeHtml(node.gatewayCode || '—')}<br>Ô: ${escapeHtml(node.plotCode || 'Chưa gán ô')}<br>${node.coordinateSource === 'plot' ? '<span class="small">Đang dùng tọa độ ô thí nghiệm</span><br>' : ''}<span class="small">${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}</span>`);
+      .bindPopup(`<strong>Node ${escapeHtml(node.code)}</strong><br>Gateway: ${escapeHtml(node.gatewayCode || '—')}<br>Ô: ${escapeHtml(node.plotCode || 'Chưa gán ô')}<br>${node.coordinateSource === 'plot' ? '<span class="small">Đang dùng tọa độ ô thí nghiệm</span><br>' : ''}<span class="small">${numberText(node.latitude, 6)}, ${numberText(node.longitude, 6)}</span><br><button class="btn btn-sm map-monitor-button" data-action="monitor-node" data-node-id="${escapeHtml(node.id)}">Xem dữ liệu cảm biến</button>`);
     bounds.push(marker.getLatLng());
   });
   map.fitBounds(window.L.latLngBounds(bounds), { padding: [30, 30], maxZoom: 17 });
@@ -359,6 +359,7 @@ async function renderDevices() {
     .map((node) => ({ node, coordinate: deviceCoordinate(node, false) }))
     .filter(({ coordinate }) => validCoordinate(coordinate.latitude, coordinate.longitude));
   const locatedNodePoints = locatedNodes.map(({ node, coordinate }) => ({
+    id: node.node_id,
     code: node.node_code,
     gatewayCode: node.gateway_code,
     plotCode: node.plot_code,
@@ -405,6 +406,7 @@ async function renderDevices() {
 async function renderMonitoring() {
   const filters = state.readingFilters;
   const query = new URLSearchParams({ limit: filters.limit || '100' });
+  if (filters.node_id) query.set('node_id', filters.node_id);
   if (filters.sensor_id) query.set('sensor_id', filters.sensor_id);
   if (filters.from) query.set('from', new Date(filters.from).toISOString());
   if (filters.to) query.set('to', new Date(filters.to).toISOString());
@@ -430,9 +432,15 @@ async function renderMonitoring() {
       ${(reading.quality_flags || []).map((flag) => `<span class="badge">${escapeHtml(flag)}</span>`).join('')}</td>
     <td>${reading.calibration_applied ? 'Có' : 'Không'}</td>
   </tr>`).join('');
+  const selectedNode = filters.node_id
+    ? devices.devices.find((device) => device.node_id === filters.node_id)?.node_code
+    : '';
+  const emptyMessage = filters.node_id ? 'Chưa có dữ liệu cho node này' : 'Không có số đo phù hợp.';
   return `<div id="notice" hidden></div>
     <div class="page-header"><div><h1>Giám sát cảm biến</h1><p class="muted">Dữ liệu đo gần nhất theo bộ lọc thời gian và cảm biến.</p></div></div>
+    ${selectedNode ? `<div class="alert alert-ok">Đang xem dữ liệu của node <strong>${escapeHtml(selectedNode)}</strong>.</div>` : ''}
     <form id="reading-filter" class="toolbar card">
+      <input type="hidden" name="node_id" value="${escapeHtml(filters.node_id)}">
       <label class="field grow"><span class="field-label">Cảm biến</span><select name="sensor_id">
         <option value="">Tất cả cảm biến</option>${options}</select></label>
       <label class="field"><span class="field-label">Từ thời điểm</span><input name="from" type="datetime-local" value="${escapeHtml(filters.from)}"></label>
@@ -447,7 +455,7 @@ async function renderMonitoring() {
     </div>
     <article class="card"><div class="table-wrap"><table class="table"><thead><tr>
       <th>Thời điểm đo</th><th>Sensor ID</th><th>pH / EC</th><th>Độ ẩm / nhiệt độ</th><th>N / P / K</th><th>Chất lượng</th><th>Hiệu chuẩn</th>
-    </tr></thead><tbody>${rows || '<tr><td class="empty" colspan="7">Không có số đo phù hợp.</td></tr>'}</tbody></table></div></article>`;
+    </tr></thead><tbody>${rows || `<tr><td class="empty" colspan="7">${emptyMessage}</td></tr>`}</tbody></table></div></article>`;
 }
 
 async function renderUsers() {
@@ -673,7 +681,13 @@ root.addEventListener('click', async (event) => {
       state.generatedKey = null;
       await navigate('api-keys');
     } else if (action === 'monitor-sensor') {
+      state.readingFilters.node_id = '';
       state.readingFilters.sensor_id = button.dataset.id;
+      history.pushState(null, '', '#monitoring');
+      await navigate('monitoring');
+    } else if (action === 'monitor-node') {
+      state.readingFilters.node_id = button.dataset.nodeId;
+      state.readingFilters.sensor_id = '';
       history.pushState(null, '', '#monitoring');
       await navigate('monitoring');
     } else if (action.startsWith('tv3-')) {
@@ -713,6 +727,7 @@ root.addEventListener('submit', async (event) => {
     } else if (form.id === 'reading-filter') {
       const input = formValues(form);
       state.readingFilters = {
+        node_id: input.node_id || '',
         sensor_id: input.sensor_id || '',
         from: input.from || '',
         to: input.to || '',

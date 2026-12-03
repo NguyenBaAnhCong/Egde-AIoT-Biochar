@@ -9,7 +9,7 @@ public interface DeviceDao {
     List<Map<String, Object>> listDevices();
 
     List<Map<String, Object>> listReadings(
-        UUID sensorId, UUID plotId, java.time.OffsetDateTime from, java.time.OffsetDateTime to, int limit);
+        UUID nodeId, UUID sensorId, UUID plotId, java.time.OffsetDateTime from, java.time.OffsetDateTime to, int limit);
 
     boolean nodeExists(UUID nodeId);
 

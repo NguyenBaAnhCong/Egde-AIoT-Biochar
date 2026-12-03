@@ -24,14 +24,15 @@ public class DeviceService {
     }
 
     public List<Map<String, Object>> listReadings(
-            UUID sensorId, UUID plotId, java.time.OffsetDateTime from, java.time.OffsetDateTime to, int limit) {
+            UUID nodeId, UUID sensorId, UUID plotId, java.time.OffsetDateTime from,
+            java.time.OffsetDateTime to, int limit) {
         if (limit < 1 || limit > 500) {
             throw AppException.badRequest("limit phải nằm trong khoảng 1 đến 500");
         }
         if (from != null && to != null && from.isAfter(to)) {
             throw AppException.badRequest("Thời gian bắt đầu phải trước thời gian kết thúc");
         }
-        return deviceDao.listReadings(sensorId, plotId, from, to, limit);
+        return deviceDao.listReadings(nodeId, sensorId, plotId, from, to, limit);
     }
 
     public List<Map<String, Object>> listConfigs(UUID nodeId) {

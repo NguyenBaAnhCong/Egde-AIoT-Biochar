@@ -49,21 +49,24 @@ public class JdbcDeviceDao implements DeviceDao {
 
     @Override
     public List<Map<String, Object>> listReadings(
-            UUID sensorId, UUID plotId, java.time.OffsetDateTime from, java.time.OffsetDateTime to, int limit) {
+            UUID nodeId, UUID sensorId, UUID plotId, java.time.OffsetDateTime from,
+            java.time.OffsetDateTime to, int limit) {
         return jdbcTemplate.query("""
                 SELECT reading_id, sensor_id, node_id, gateway_id, plot_id,
                        measured_at, received_at, seq_no, ph, ec, soil_moisture, soil_temperature,
                        n, p, k, battery_v, rssi_dbm, snr_db, raw_payload,
                        calibration_applied, quality_status, quality_flags, timestamp_valid
                   FROM iot.sensor_readings
-                 WHERE (?::uuid IS NULL OR sensor_id = ?)
+                 WHERE (?::uuid IS NULL OR node_id = ?)
+                   AND (?::uuid IS NULL OR sensor_id = ?)
                    AND (?::uuid IS NULL OR plot_id = ?)
                    AND (?::timestamptz IS NULL OR measured_at >= ?)
                    AND (?::timestamptz IS NULL OR measured_at <= ?)
                  ORDER BY measured_at DESC
                  LIMIT ?
                 """,
-                mapRow(), sensorId, sensorId, plotId, plotId, from, from, to, to, limit);
+                mapRow(), nodeId, nodeId, sensorId, sensorId, plotId, plotId,
+                from, from, to, to, limit);
     }
 
     @Override
