@@ -4,16 +4,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
 import vn.aiot.biochar.common.exception.AppException;
 import vn.aiot.biochar.dao.DataQualityDao;
@@ -88,6 +92,28 @@ class DataQualityServiceTest {
                         "window_minutes", 10)));
 
         assertEquals(400, exception.status());
+    }
+
+    @Test
+    void runsMissingSensorChecksAfterRegularSensorChecks() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        UUID checkId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        when(jdbcTemplate.queryForObject(anyString(), eq(UUID.class), any(Object[].class))).thenReturn(checkId);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(0);
+        DataQualityDao dao = new JdbcDataQualityDao(jdbcTemplate);
+
+        assertEquals(checkId, dao.runSensorChecks(
+                OffsetDateTime.parse("2026-03-01T00:00:00Z"),
+                OffsetDateTime.parse("2026-03-02T00:00:00Z"),
+                "7 days",
+                actorId));
+
+        InOrder ordered = inOrder(jdbcTemplate);
+        ordered.verify(jdbcTemplate).queryForObject(contains("run_sensor_checks"),
+                eq(UUID.class), any(Object[].class));
+        ordered.verify(jdbcTemplate).queryForObject(contains("run_missing_sensor_checks"),
+                eq(Integer.class), any(Object[].class));
     }
 
     @Test

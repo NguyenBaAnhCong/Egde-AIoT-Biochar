@@ -80,9 +80,12 @@ public class JdbcDataQualityDao implements DataQualityDao {
 
     @Override
     public UUID runSensorChecks(OffsetDateTime from, OffsetDateTime to, String maxDelay, UUID actorId) {
-        return jdbcTemplate.queryForObject(
+        UUID checkId = jdbcTemplate.queryForObject(
                 "SELECT data_quality.run_sensor_checks(?, ?, ?::interval, ?) ",
                 UUID.class, from, to, maxDelay, actorId);
+        jdbcTemplate.queryForObject(
+                "SELECT data_quality.run_missing_sensor_checks(?)", Integer.class, checkId);
+        return checkId;
     }
 
     @Override
