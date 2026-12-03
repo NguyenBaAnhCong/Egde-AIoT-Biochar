@@ -127,7 +127,7 @@ public class Tv5ReportDaoImpl implements ITv5ReportDao {
                 ? "r.yield_t_ha, r.revenue_vnd_ha, r.total_cost_vnd_ha, r.profit_vnd_ha, r.bcr"
                 : "r.carbon_sequestered_kg_ha";
         return jdbcTemplate.queryForList("""
-                SELECT t.treatment_code, p.plot_code, """ + measures + """
+                SELECT t.treatment_code, p.plot_code, %s
                 FROM reporting.economic_results r
                 JOIN experiment.treatments t USING (treatment_id)
                 LEFT JOIN farm.plots p USING (plot_id)
@@ -135,7 +135,7 @@ public class Tv5ReportDaoImpl implements ITv5ReportDao {
                   AND (?::uuid IS NULL OR r.treatment_id = ?)
                   AND (?::uuid IS NULL OR r.crop_season_id = ?)
                 ORDER BY t.treatment_code, p.plot_code
-                """, experimentId, treatmentId, treatmentId, seasonId, seasonId);
+                """.formatted(measures), experimentId, treatmentId, treatmentId, seasonId, seasonId);
     }
 
     @Override

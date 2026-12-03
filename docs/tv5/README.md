@@ -25,7 +25,8 @@ The existing `database/init/10_sqi.sql`, `13_alert.sql`, `14_reporting.sql` and 
 ## Scheduled jobs
 
 Jobs are off by default to avoid changing demonstration data unexpectedly. Add the following
-to the project-root `.env` to opt in:
+to the project-root `.env` for Docker Compose. For a local Maven run, set the same
+variables in the shell that starts the backend:
 
 ```dotenv
 TV5_JOBS_ENABLED=true
@@ -50,3 +51,23 @@ override this path. PDF generation uses Arial on Windows or DejaVu Sans on Linux
 
 The REST API requires the corresponding `sqi.read/write`, `alert.read/write` and
 `reporting.read/write` permissions. Assigning dataset labels also requires `dataset.write`.
+
+## API reference
+
+Use the prefix `/api/v1/tv5` and the access token from the shared login in
+`Authorization: Bearer <token>`. Successful JSON responses wrap the result in `data`.
+
+| Method and path | Operation |
+| --- | --- |
+| GET `/sqi/plots`, `/sqi/configuration` | List plots and get SQI definitions, indicators and dataset options |
+| GET `/sqi/scores`, `/sqi/scores/{scoreId}` | Daily scores by `plotId`, `definitionId`, `from` and `to`, or details for one score |
+| GET `/sqi/comparison?definitionId=<uuid>` | Compare treatments for a definition |
+| POST `/sqi/definitions`, `/sqi/definitions/{definitionId}/activate` | Create a draft or activate a calculated definition |
+| POST `/sqi/calculate` | Calculate with `definition` and `dataset` UUIDs and optional boolean `label` |
+| GET `/alerts`, `/alerts/summary` | Read alerts with evidence and get status counters |
+| PATCH `/alerts/{alertId}`, `/recommendations/{recommendationId}` | Change status and record the authenticated actor |
+| GET/POST `/alert-rules`, PUT `/alert-rules/{ruleId}` | List, create or update alert rules |
+| POST `/alerts/evaluate` | Evaluate now or pass an optional ISO timestamp in `at` |
+| GET `/reports`, `/reports/options`, `/reports/kpis` | View history, available filters and acceptance KPIs |
+| POST `/reports` | Create a report with `type` (TECHNICAL, ECONOMIC or ENVIRONMENTAL), `format` (PDF or XLSX) and the experiment UUID in `experiment` |
+| GET `/reports/{reportId}/file` | Download the generated file when it is READY |
