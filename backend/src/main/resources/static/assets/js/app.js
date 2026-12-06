@@ -127,32 +127,25 @@ function showLoginError(message) {
 function renderLogin() {
   root.innerHTML = `
     <main class="login-page">
-      <form class="login-card form" id="login-form">
-        <div class="login-brand">
-          <span class="brand-mark big" aria-hidden="true">🌱</span>
-          <h1>Edge-AIoT Biochar</h1>
-          <p class="muted">Giám sát sức khỏe đất và dữ liệu Biochar</p>
-        </div>
-        <div id="login-error" class="alert alert-error" role="alert" hidden></div>
-        <label class="field"><span class="field-label">Tên đăng nhập hoặc email</span>
-          <input name="username" autocomplete="username" required autofocus>
-        </label>
-        <label class="field"><span class="field-label">Mật khẩu</span>
-          <input name="password" type="password" autocomplete="current-password" required>
-        </label>
-        <button class="btn btn-primary" type="submit">Đăng nhập</button>
-        <p id="health-message" class="muted small center">Đang kiểm tra kết nối máy chủ…</p>
-      </form>
+      <section class="login-visual" aria-hidden="true"></section>
+      <section class="login-panel" aria-label="Đăng nhập">
+        <form class="login-card form" id="login-form">
+          <div class="login-brand">
+            <span class="brand-mark big" aria-hidden="true">🌱</span>
+            <h1>Edge-AIoT Biochar</h1>
+            <p class="muted">Giám sát sức khỏe đất và dữ liệu Biochar</p>
+          </div>
+          <div id="login-error" class="alert alert-error" role="alert" hidden></div>
+          <label class="field"><span class="field-label">Tên đăng nhập hoặc email</span>
+            <input name="username" autocomplete="username" required autofocus>
+          </label>
+          <label class="field"><span class="field-label">Mật khẩu</span>
+            <input name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button class="btn btn-primary" type="submit">Đăng nhập</button>
+        </form>
+      </section>
     </main>`;
-  api('/health', { public: true }, false)
-    .then(({ data }) => {
-      const message = document.querySelector('#health-message');
-      if (message) message.textContent = `Đã kết nối PostgreSQL · ${data.domain_schemas} schema`;
-    })
-    .catch((error) => {
-      const message = document.querySelector('#health-message');
-      if (message) message.textContent = `Backend chưa sẵn sàng: ${error.message}`;
-    });
 }
 
 function visiblePages() {
