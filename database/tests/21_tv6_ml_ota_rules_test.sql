@@ -83,5 +83,17 @@ BEGIN
   UPDATE ota.ota_deployments SET status='ROLLBACK' WHERE deployment_id=v_dep;
   INSERT INTO r SELECT 'FAILED->ROLLBACK AUTO, firmware giữ nguyên', (SELECT trigger_type FROM ota.rollback_events WHERE deployment_id=v_dep)='AUTO' AND firmware_version='1.0.0' FROM iot.sensor_nodes WHERE node_id=v_node;
 END $$;
+-- Câu SQL JdbcTemplate gửi khi đưa rollback về trạng thái chờ (OtaDeploymentDaoImpl.setRollbackResult).
+-- Tham số không khai kiểu như JDBC gửi giá trị NULL; trước đây "? IS NULL" làm PostgreSQL báo lỗi và API trả 500.
+PREPARE tv6_rollback_result AS
+  UPDATE ota.rollback_events SET success = $1, reason = COALESCE($2, reason)
+  WHERE rollback_id = (SELECT rollback_id FROM ota.rollback_events WHERE deployment_id = $3
+                       ORDER BY triggered_at DESC, rollback_id DESC LIMIT 1)
+    AND (success IS NULL OR CAST($4 AS boolean) IS NULL);
+SELECT deployment_id AS tv6_dep FROM ota.rollback_events ORDER BY triggered_at DESC, rollback_id DESC LIMIT 1 \gset
+EXECUTE tv6_rollback_result(NULL, NULL, :'tv6_dep', NULL);
+INSERT INTO r SELECT 'rollback về chờ xác nhận với tham số NULL', success IS NULL
+  FROM ota.rollback_events ORDER BY triggered_at DESC, rollback_id DESC LIMIT 1;
+DEALLOCATE tv6_rollback_result;
 SELECT CASE WHEN ok THEN 'PASS' ELSE 'FAIL' END AS kq, name FROM r;
 ROLLBACK;
