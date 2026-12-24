@@ -201,6 +201,11 @@ public class OtaDeploymentDaoImpl extends AbstractJdbcDao<UUID, OtaDeployment> i
                 progress.compatibilityOk(), progress.message(), deploymentId);
     }
 
+    /**
+     * Ghi kết quả rollback mới nhất. {@code success = null} đưa rollback về trạng thái chờ gateway xác nhận.
+     * Tham số cuối phải ép kiểu: PostgreSQL không suy ra được kiểu của "? IS NULL" khi giá trị là NULL
+     * và báo lỗi "could not determine data type of parameter" (từng làm API rollback trả HTTP 500).
+     */
     @Override
     public int setRollbackResult(UUID deploymentId, Boolean success, String message) {
         return jdbcTemplate.update("""
@@ -213,7 +218,7 @@ public class OtaDeploymentDaoImpl extends AbstractJdbcDao<UUID, OtaDeployment> i
                     ORDER BY triggered_at DESC, rollback_id DESC
                     LIMIT 1
                 )
-                  AND (success IS NULL OR ? IS NULL)
+                  AND (success IS NULL OR CAST(? AS boolean) IS NULL)
                 """, success, message, deploymentId, success);
     }
 

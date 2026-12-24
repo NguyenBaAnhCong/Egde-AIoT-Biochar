@@ -106,11 +106,20 @@ chờ cho tới khi agent xác nhận đã khôi phục.
   gửi trường này ở bước VERIFY.
 - Lỗi nghiệp vụ do trigger/hàm database `RAISE EXCEPTION` trả về HTTP 409 kèm thông điệp thay
   vì 500.
+- Đưa rollback về trạng thái chờ gateway xác nhận không còn trả HTTP 500: câu SQL ghi kết quả
+  rollback ép kiểu tham số NULL (`CAST(? AS boolean)`), vì PostgreSQL không suy ra được kiểu của
+  `? IS NULL`.
 
-Kiểm tra quy tắc database (chạy trong transaction rồi ROLLBACK, không đổi dữ liệu):
+Kiểm tra quy tắc database (19 tình huống, chạy trong transaction rồi ROLLBACK, không đổi dữ liệu):
 
 ```powershell
 Get-Content database/tests/21_tv6_ml_ota_rules_test.sql | docker compose exec -T db psql -U biochar -d edge_aiot_biochar
+```
+
+Báo cáo 5 KPI nghiệm thu của TV6 (theo từng model version và từng loại gói OTA, kèm số mẫu; chỉ đọc):
+
+```powershell
+Get-Content database/tests/tv6_kpi_report.sql | docker compose exec -T db psql -U biochar -d edge_aiot_biochar
 ```
 
 Gateway simulator mặc định không chạy OTA. Để bật, API key phải có đồng thời scope

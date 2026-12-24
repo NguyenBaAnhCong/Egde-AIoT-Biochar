@@ -2,6 +2,7 @@ package vn.aiot.biochar.dao.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
 import vn.aiot.biochar.entity.OtaDeployment;
 
 class OtaDeploymentDaoImplTest {
@@ -32,6 +34,22 @@ class OtaDeploymentDaoImplTest {
         assertEquals(new BigDecimal("95.00"), deployment.progressPct());
         assertNull(deployment.rollbackSuccess());
         assertNull(deployment.nodeId());
+    }
+
+    @Test
+    void rollbackResultCastsNullableFlagSoPostgresCanTypeIt() {
+        String[] sent = new String[1];
+        JdbcTemplate recorder = new JdbcTemplate() {
+            @Override
+            public int update(String sql, Object... args) {
+                sent[0] = sql;
+                return 1;
+            }
+        };
+
+        new OtaDeploymentDaoImpl(recorder, null).setRollbackResult(UUID.randomUUID(), null, null);
+
+        assertTrue(sent[0].contains("CAST(? AS boolean) IS NULL"), sent[0]);
     }
 
     /** ResultSet giả chỉ trả về các cột có trong map, còn lại là NULL. */
